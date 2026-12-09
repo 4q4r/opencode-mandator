@@ -73,8 +73,8 @@ row below is active only while its option makes the guard meaningful (§6.1 tabl
 | 1 | Any gated tool call | `skill` invoked for **brainstorming**, **grilling**, **build-with-exa**, **context7-mcp** + a completed `read` of `~/.config/opencode/MEMORY.md` |
 | 2 | `subagent` dispatch (additionally) | `skill` for **subagent-driven-development** + **dispatching-parallel-agents** + **prompt-engineering-patterns** + completed reads of `~/.config/opencode/memory/topics/workflow.md` **and** `workflow-git-pr.md` |
 | 3 | `subagent` with `agent: "general"` | Never allowed, any state |
-| 4 | Fresh `subagent` dispatch / long Stitch prompt | The free-text `prompt` must contain the structural blocks — see "Prompt-structure gate" below |
-| 5 | Fresh `subagent` dispatch (additionally) | The brief must **mandate reading global memory** — keyword presence: `MEMORY.md`, `memory/topics`, `memory/projects`, "global memory", or the RU «глобальная память» forms — see "ext 6 wave" below |
+| 4 | Fresh `subagent` dispatch / long Stitch prompt | The free-text `prompt` must carry the five exact English line-start headers at column 1, one per line, colon included — see "Prompt-structure gate" below |
+| 5 | Fresh `subagent` dispatch (additionally) | The brief must **mandate reading global memory** — keyword presence: `MEMORY.md`, `memory/topics`, `memory/projects`, or "global memory" (the canonical pattern is English-only) — see "ext 6 wave" below |
 | 6 | `write` to an existing global memory file | Never allowed, any state — append/supersede via `edit`; creating a NEW memory file passes |
 | 7 | `subagent` with `agent` missing/empty | Never allowed, any state (actionable deny; `agent: "general"` still gets the row-3 ban message) |
 | 8 | `subagent` fresh dispatch identical to an earlier one in the same session (same agent + prompt), count reaching 4 | Never allowed from the 4th identical fresh dispatch — 3 identical executions pass; per-session counter (djb2), continuations exempt — see "ext 6 wave" below |
@@ -91,8 +91,15 @@ Deterministic keyword-presence check on free-text `prompt` inputs — the checka
 of "no bad prompts". Source of truth: the **prompt-engineering-patterns** skill
 (`references/system-prompts.md` — "Effective System Prompt Structure": Role + Expertise +
 Behavioral Guidelines + Output Format + Constraints; every template in the library carries
-Task / Context / Requirements / Constraints / Output). Matching is tolerant to header or
-inline forms (`## Task`, `**Task:**`, `Task:`) and to Russian block names (`Контекст:`).
+Task / Context / Requirements / Constraints / Output). The canonical vocabulary is
+**nine keys** in `tests/fixtures/mandator-setup.json`: five strict canonical headers plus
+four tolerant `stitch_*` keyword keys for the Stitch surface (the tool's role is fixed).
+Matching is exact: each strict pattern anchors `(?:^|\n)` and requires the literal header
+with its colon at column 1; the compiled `i` flag is case folding only (`ROLE:`,
+`Output Format:` pass). There is no multiline flag, so a mid-sentence label never matches.
+Synonyms (`Goal:`, `Background:`, `Requirements:`, `Deliverable:`, `Success criteria:`),
+translations, Markdown headings or bold, and `Role :` deny. The four `stitch_*` patterns
+stay tolerant keyword matchers by design.
 
 | :-- | Surface | Required blocks |
 | :-- | :-- | :-- |
@@ -139,13 +146,14 @@ moved to native `opencode.json` V2 permission rules, owner decision 2026-10-25).
 
 **Memory-mandate keyword (6.1).** A fresh dispatch brief (`sessionID` absent) must contain a
 memory-reading mandate — keyword presence, case-insensitive:
-`/(MEMORY\.md|memory\/(topics|projects)|глобальн\p{L}*\s+пам(ять|яти)|global memory)/iu`.
+`/(MEMORY\.md|memory\/(topics|projects)|global memory)/iu`.
 Continuations are exempt (the original dispatch already passed). The check runs after the
 structure check, so ordering is preserved. Mechanical enforcement of the owner hard dispatch
 protocol of 2026-10-10; the analyst grounding measured 8.5% of post-plugin fresh briefs
-violating it. Delta vs the analyst sketch, deliberate: the sketch's `\w` is ASCII-only in JS
-and cannot match the Cyrillic tail of «глобальную» — `\p{L}` under the `u` flag is required
-(pinned by a test).
+violating it. The canonical pattern is English-only (the legacy Russian alternative was
+removed with the strict-header contract); the `u` flag stays because custom installs may
+supply Unicode sources — JS `\w` is ASCII-only, so a Cyrillic pattern needs `\p{L}`.
+Pinned by tests: a Russian-only mandate now denies.
 
 **Memory whole-file overwrite guard (6.6).** A `write` whose target resolves (after
 `~`-expansion, shared `expandTilde` helper) under the global memory tree
@@ -212,7 +220,7 @@ the procedural one.
 | :-- | :-- | :-- |
 | 1 | `agent: "general"` | `DENIED by dispatch-policy plugin: agent type "general" is FORBIDDEN by owner mandate. Re-dispatch with a specialized agent type — e.g. code-reviewer, backend-architect, frontend-developer, trend-researcher (full list: opencode debug agents).` + trailer |
 | 2 | Gated call, missing items | `Owner mandate: this action requires, in this session first: <missing items joined by "; ">. Load skills via the `skill` tool (one call per skill); read memory files with the `read` tool. Then re-run this exact call.` + trailer |
-| 3 | Structure check failed (§2 ext 5) | `DENIED by dispatch-policy plugin: prompt-structure check (per the prompt-engineering-patterns skill) on the <target> prompt failed. Missing required block(s): <names joined by "; ">. Structure the prompt with explicit blocks: <profile blocks joined by " / ">. Then re-run this exact call.` + trailer. `<target>` is `subagent dispatch` or `MCP tool "<name>"`; an absent/empty dispatch prompt prepends `The dispatch prompt is missing or empty. ` |
+| 3 | Structure check failed (§2 ext 5) | `DENIED by dispatch-policy plugin: prompt-structure check (per the prompt-engineering-patterns skill) on the <target> prompt failed. Missing required block(s): <names joined by "; ">. Structure the prompt with explicit blocks: <profile blocks joined by " / ">. Then re-run this exact call. Required headers are exact, English, at column 1, each on its own line, ending with a colon: Role: / Task: / Context: / Constraints: / Output format:. Then re-run this exact call.` + trailer. `<target>` is `subagent dispatch` or `MCP tool "<name>"`; an absent/empty dispatch prompt prepends `The dispatch prompt is missing or empty. ` The canonical `messages.structureFail` in `tests/fixtures/mandator-setup.json` carries the appended sentence verbatim; `<profile blocks>` (`{blocks}`) still names only the profile that failed (for a Stitch deny: the four Stitch blocks, not the five canonical headers). |
 | 4 | Fresh brief without a memory mandate (§2 row 5) | `DENIED by dispatch-policy plugin: the dispatch brief does not mandate reading global memory (owner hard dispatch protocol: every subagent brief must instruct the subagent to read ~/.config/opencode/MEMORY.md + memory/topics/* + memory/projects/* and list what it read in its report). Add the memory mandate to the brief, then re-run this exact call.` + trailer |
 | 5 | `write` over an existing global memory file (§2 row 6) | `DENIED by dispatch-policy plugin: whole-file write over an EXISTING global memory file is forbidden — whole-file rewrites of memory race concurrent agents (2026-10-09/10 incidents). Append or supersede the entry via the `edit` tool instead (append-only by anchors; supersede-in-place, never full-file write). Creating a NEW memory file is allowed.` + trailer |
 | 6 | `agent` missing/empty (§2 row 7) | `DENIED by dispatch-policy plugin: the dispatch is missing a specialized agent type (agent missing or empty). Pick a specialized agent type — e.g. backend-architect, code-reviewer, frontend-developer, trend-researcher (full list: opencode debug agents) — then re-run this exact call.` + trailer |
@@ -259,7 +267,7 @@ problem (§6.3).
 
 | :-- | Layer | Behavior |
 | :-- | :-- | :-- |
-| 1 | Primer injection | `session.context` hook pushes the configured PRIMER as a system text part before **every** model request; survives compaction (system parts reassembled per request). NOTHING is injected when the resolved primer text is empty (the no-options default). The text is `primer.mode`/`primer.text`-configurable (§6.2): `default` → the configured `primer.text` when present, else nothing; `replace` → configured text verbatim; `append` → built-in default + `"\n\n"` + configured text. The canonical setup carries the 13-bullet PRIMER v2 (cloakbrowser owner-lock: humanize=True + human_preset=careful; five-block dispatch-brief quality rules — normative spec: docs/BRIEFS.md). |
+| 1 | Primer injection | `session.context` hook pushes the configured PRIMER as a system text part before **every** model request; survives compaction (system parts reassembled per request). NOTHING is injected when the resolved primer text is empty (the no-options default). The text is `primer.mode`/`primer.text`-configurable (§6.2): `default` → the configured `primer.text` when present, else nothing; `replace` → configured text verbatim; `append` → built-in default + `"\n\n"` + configured text. The canonical setup carries the 13-bullet PRIMER v2 (cloakbrowser owner-lock: humanize=True + human_preset=careful; strict five-header dispatch-brief rules — exact English line-start headers — normative spec: docs/BRIEFS.md). |
 | 2 | Tool description hint | One policy line appended to the first dispatch tool's description at selection time — only when both the dispatch surface is configured and the hint template is non-empty (missing tool IDs are ignored by the editor — a rename degrades to the interception layers only). |
 
 ## 5. Safety valves and failure modes
@@ -394,10 +402,10 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
 | 8 | `gates.exaSubstring` | `string \| null` | `"exa"` | Generalizes `tool.includes(<value>)`; `""` (the built-in default) or `null` removes the substring rule (explicit MCP prefixes only) |
 | 9 | `gates.mcpRequirements` | `Array<{prefix, skill}>` | 2 entries (`context7`→context7-mcp, `adb_mcp`→adb-mcp) | The ext-7.1 MCP→skill prefix table; every prefix also extends the gated set; `[]` = valid, the MCP→skill gate is inert. Per-skill usage hints stay keyed by skillId (`messages.mcpSkillHints`) — an unknown skill gets the generic hint |
 | 10 | `gates.readTargets` | `Array<{key, suffix}>` | 3 entries (memory → `.config/opencode/MEMORY.md`; workflow → `…/topics/workflow.md`; workflow-git-pr → `…/topics/workflow-git-pr.md`) | Which `read` calls count as compliance (suffix match after `~`-expansion, absolute and `~/` forms both kept) and what the gates demand: the **`memory` key** is the base-gate read, every **other key** is demanded on the dispatch path; `[]` = valid, the read prerequisite is inert |
-| 11 | `gates.memoryMandatePattern` | `string` (regex source, flags `iu`) | `"(MEMORY\\.md\|memory/(topics\|projects)\|глобальн\\p{L}*\\s+пам(ять\|яти)\|global memory)"` | The ext-6.1 fresh-brief keyword check (compiled at setup, never per call); `""` (the built-in default) = the check is off; an ASCII-only install swaps in a Cyrillic-free pattern. An invalid/uncompilable source fails **only the memory-mandate check** closed (its own CONFIG-ERROR) |
-| 12 | `structure.blocks` | `Record<key, {name, pattern}>` | The five `BLOCKS` entries verbatim (keys `role`/`task`/`context`/`constraints`/`output`, names `Role`…`Output format`, current regex sources incl. RU alternatives) | The block vocabulary + matchers (pattern = regex source, compiled with flag `i`); the record is **replaced wholesale**, not merged. An invalid regex source or entry shape fails the structure guard closed with a CONFIG-ERROR naming `structure.blocks.<key>[.pattern]` |
+| 11 | `gates.memoryMandatePattern` | `string` (regex source, flags `iu`) | `"(MEMORY\\.md\|memory/(topics\|projects)\|global memory)"` | The ext-6.1 fresh-brief keyword check (compiled at setup, never per call); `""` (the built-in default) = the check is off. The canonical pattern is English-only; the `u` flag keeps custom Unicode sources possible (`\p{L}` for Cyrillic). An invalid/uncompilable source fails **only the memory-mandate check** closed (its own CONFIG-ERROR) |
+| 12 | `structure.blocks` | `Record<key, {name, pattern}>` | Nine entries: five strict canonical keys (`role`/`task`/`context`/`constraints`/`output`, names `Role`…`Output format`, patterns anchored `(?:^\|\n)Header:`) + four tolerant Stitch keys (`stitch_task`/`stitch_context`/`stitch_constraints`/`stitch_output`) | The block vocabulary + matchers (pattern = regex source, compiled with flag `i`; strict patterns rely on `(?:\^\|\n)` because there is no `m` flag); the record is **replaced wholesale**, not merged. An invalid regex source or entry shape fails the structure guard closed with a CONFIG-ERROR naming `structure.blocks.<key>[.pattern]` |
 | 13 | `structure.subagentProfile` | `key[]` (order = deny-message order) | `["role","task","context","constraints","output"]` | The fresh-dispatch block profile; `[]` = valid, fresh dispatches un-checked. **Cross-validated**: a key not present in `structure.blocks` ⇒ structure guard fails closed, CONFIG-ERROR naming `structure.subagentProfile` |
-| 14 | `structure.stitchProfile` | `key[]` | `["task","context","constraints","output"]` | The MCP (Stitch) profile — no Role. Same cross-validation rule against `structure.blocks` (names `structure.stitchProfile`) |
+| 14 | `structure.stitchProfile` | `key[]` | `["stitch_task","stitch_context","stitch_constraints","stitch_output"]` | The MCP (Stitch) profile — no Role; it references the tolerant `stitch_*` keys so the Stitch floor stays 4-key. Same cross-validation rule against `structure.blocks` (names `structure.stitchProfile`) |
 | 15 | `structure.stitchPromptTools` | `string[]` | 3 Stitch free-text prompt tools | Which MCP tools get the profile check; `[]` = valid, the surface is disabled |
 | 16 | `structure.stitchMinPrompt` | `number ≥ 1 \| null` | `120` | Below this length the stitch check never fires (tactical follow-ups flow); a huge value ⇒ surface off; `null` (the built-in default) = floor off. Invalid ⇒ only the Stitch surface fails closed |
 | 17 | `caps.identicalMax` | `number ≥ 1 \| null` | `4` | Identical-dispatch breaker threshold (increment-then-check, per-session, fresh-only); `null` = breaker off |
@@ -409,7 +417,7 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
 | 23 | `messages.generalBan` | `string` (template, `{agent}`) | §3 row 1 minus trailer | The agent-ban deny; `{agent}` = the banned value |
 | 25 | `messages.agentMissing` | `string` (template, no `{var}`) | §3 row 6 minus trailer | The ext-6.7 agent-missing deny |
 | 26 | `messages.gateMissing` | `string` (template, `{missing}`) | §3 row 2 minus trailer | The base-gate deny; `{missing}` = the "; "-joined missing list |
-| 27 | `messages.structureFail` | `string` (template, `{target}` `{missing}` `{blocks}`) | §3 row 3 minus trailer | The structure deny; `{target}` = `subagent dispatch` / `MCP tool "<name>"`, `{blocks}` = the " / "-joined profile guide. The empty-prompt prefix stays hardcoded (code rule) |
+| 27 | `messages.structureFail` | `string` (template, `{target}` `{missing}` `{blocks}`) | §3 row 3 minus trailer; the canonical text carries the appended exact-form sentence verbatim (`Required headers are exact, English, at column 1, each on its own line, ending with a colon: Role: / Task: / Context: / Constraints: / Output format:. Then re-run this exact call.`) | The structure deny; `{target}` = `subagent dispatch` / `MCP tool "<name>"`, `{blocks}` = the " / "-joined profile guide. The empty-prompt prefix stays hardcoded (code rule) |
 | 28 | `messages.memoryMandateFail` | `string` (template, no `{var}`) | §3 row 4 minus trailer | The ext-6.1 memory-mandate deny |
 | 29 | `messages.memoryOverwriteFail` | `string` (template, no `{var}`) | §3 row 5 minus trailer | The ext-6.6 memory-overwrite deny |
 | 30 | `messages.identicalLoopFail` | `string` (template, `{n}`) | §3 row 7 verbatim | The identical-loop deny — **composed WITHOUT the trailer in code regardless of this template's content** (owner ruling 4; a template embedding trailer text is a content bug, caught by e2e tests) |

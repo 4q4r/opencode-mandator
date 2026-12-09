@@ -25,10 +25,12 @@ verbatim, machine-readable copy lives in
 single source to paste into `opencode.json`; the JSON snippet below shows the same
 content with the long strings elided for readability). It re-creates the canonical
 enforcement (the pre-flip defaults plus the documented deltas — currently `patch`
-added to the gated tool set and the dead background option retired): the 4-skill +
+added to the gated tool set, the dead background option retired, and the strict
+nine-key structure vocabulary): the 4-skill +
 3-orchestrator-skill gate with memory-read prerequisites, the ten gated tools, the
-exa substring rule, the MCP→skill prefix table, the five-block structure gate
-(fresh + Stitch), the memory-mandate keyword, both circuit breakers with the
+exa substring rule, the MCP→skill prefix table, the strict structure gate
+(five line-start headers for fresh dispatches + four tolerant Stitch keys), the
+memory-mandate keyword, both circuit breakers with the
 `[chain-cap-override]` escape, the memory-overwrite guard, the full deny-wording set
 with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
 
@@ -61,12 +63,12 @@ with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
             { "key": "workflow", "suffix": ".config/opencode/memory/topics/workflow.md" },
             { "key": "workflow-git-pr", "suffix": ".config/opencode/memory/topics/workflow-git-pr.md" }
           ],
-          "memoryMandatePattern": "(MEMORY\\.md|memory/(topics|projects)|глобальн\\p{L}*\\s+пам(ять|яти)|global memory)"
+          "memoryMandatePattern": "(MEMORY\\.md|memory/(topics|projects)|global memory)"
         },
         "structure": {
-          "blocks": { "…five {name, pattern} blocks (Role/Task/Context/Constraints/Output format) — verbatim in the fixture…" : "…" },
+          "blocks": { "…nine {name, pattern} entries (five strict line-start headers + four tolerant stitch_* keys) — verbatim in the fixture…" : "…" },
           "subagentProfile": ["role", "task", "context", "constraints", "output"],
-          "stitchProfile": ["task", "context", "constraints", "output"],
+          "stitchProfile": ["stitch_task", "stitch_context", "stitch_constraints", "stitch_output"],
           "stitchPromptTools": ["stitch_generate_screen_from_text", "stitch_edit_screens", "stitch_generate_variants"],
           "stitchMinPrompt": 120
         },

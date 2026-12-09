@@ -5,8 +5,8 @@ Normative dispatch-brief specification. The PRIMER (canonical text:
 [`docs/RULES.md`](RULES.md) §4) mandates it; the plugin enforces the checkable subset.
 
 Normative ("must"). Scope: every `subagent` dispatch prompt the orchestrator writes.
-The plugin (dispatch-policy) enforces the checkable subset: five labeled blocks + the
-memory mandate. This spec defines the quality layer the keywords cannot check.
+The plugin (dispatch-policy) enforces the checkable subset: five strict line-start
+headers + the memory mandate. This spec defines the quality layer the keywords cannot check.
 
 ## 1. Contract overview
 
@@ -26,19 +26,36 @@ is not a passing gate: the completion evidence for a dispatched subagent is its
 **terminal notification / exit result**, never the act of dispatching. Long-running
 commands inside a task run **blocking, in the same turn** (see the Constraints block).
 
-**Copy-paste template:** the single brief template (five strict English line-start
-headers — `Role:` / `Task:` / `Context:` / `Constraints:` / `Output format:`, an
-optional `Memory:` block, the leaf line) is published with P0-7 and will be the one
-copy-paste source shared with the PRIMER Appendix I. This document defines the
-blocks; it does not duplicate the template.
+**Copy-paste template:** the single brief template is published below. The five gated
+headers are exact English, at column 1, one per line, colon included — `Role:` /
+`Task:` / `Context:` / `Constraints:` / `Output format:`. The auxiliary `Language:`,
+`Memory (optional):`, and `Leaf:` lines are not checked by the gate. This is the one
+copy-paste source shared with the PRIMER; this document defines the blocks and does not
+duplicate the template.
+
+```text
+Role: <specialist agent type; one duty; disjoint file scope>
+Task: <one objective; exact output shape; done = observable state>
+Context: <cold-reader facts: objective, current state, paths; zero session context assumed. The relevant facts/paths are in this Context and the optional Memory block; do not read the global MEMORY.md, memory/topics/*, or memory/projects/*; only paths in the optional Memory block are supplied; list what you read if any.>
+Constraints: <allowed paths/tools; memory and skill mandates; no scope creep; no deploy/publish; escalation NEEDS_CONTEXT/BLOCKED with the named blocker; no subagents>
+Output format: <deliverable path; required sections; status; evidence = commands + raw output>
+Language: <work and report in English; owner-facing chat in Russian>
+Memory (optional): <paths under ~/.config/opencode/memory/... or inline excerpts; omit if none>
+Leaf: <subagent briefs only: do not dispatch; return NEEDS_CONTEXT if blocked; report facts; do not write memory>
+```
 
 ## 2. Per-block specification
 
 The five block names are fixed and ENGLISH — Role / Task / Context / Constraints /
-Output format; Russian header translations are not part of the contract. (The current
-gate additionally tolerates header and inline label forms — P0-7/PR-5 tightens this to
-strict line-start headers when the template lands.) Every block is written for a cold
-reader — Anthropic's test: "If they'd be confused, Claude will be too" [S2].
+Output format. The gate matches exact headers at column 1, each on its own line, ending
+with a colon; its compiled `i` flag is case folding only (`ROLE:`, `Output Format:` pass),
+and there is no multiline flag, so the header must genuinely start a line. Synonyms
+(`Goal:`, `Background:`, `Requirements:`, `Deliverable:`, `Success criteria:`),
+translations, mid-sentence labels, Markdown headings or bold, and `Role :` do not match.
+The canonical nine-key vocabulary in `tests/fixtures/mandator-setup.json` carries the
+five strict keys plus four tolerant `stitch_*` keyword keys for the Stitch tools. Every
+block is written for a cold reader — Anthropic's test: "If they'd be confused, Claude
+will be too" [S2].
 
 **Role** — the competence frame [S2].
 Must: specialist identity + single duty, one sentence, consistent with the agent
@@ -112,7 +129,8 @@ owner assigned a model/agent, carry it verbatim — never self-select.
 
 ## 5. Checklist — run before sending
 
-1. Five blocks present, labeled Role / Task / Context / Constraints / Output format.
+1. Five blocks present as exact English headers at column 1, one per line, colon
+   included: Role / Task / Context / Constraints / Output format.
 2. Task: one objective, exact values verbatim, a done-criterion.
 3. Cold-reader test passes [S2].
 4. Context: paths + one line of fit + ambiguity resolutions; no pasted history.
@@ -189,7 +207,7 @@ and commit when done. Just report back.
 
 | Rule | Class | Gate form |
 | :-- | :-- | :-- |
-| Five labeled blocks | Already enforced | ext-5 `BLOCKS` regexes (`docs/RULES.md` §2) |
+| Five strict line-start headers | Already enforced | ext-5 strict header patterns (`docs/RULES.md` §2) |
 | Memory mandate wording | Already enforced | ext-6.1 `MEMORY_MANDATE_RE` |
 | Report-contract path in brief | Keyword-checkable candidate | single regex: `/report[^\n]{0,120}\.md/i` — low FP; a brief naming an `.md` report path is carrying the contract |
 | Escalation statuses named | Keyword-checkable candidate | `/NEEDS_CONTEXT\|\bBLOCKED/i` |
@@ -205,3 +223,8 @@ and commit when done. Just report back.
 Promotion rule for candidates: measure violation and false-positive rates against
 stored briefs in the session DB first (the ext-6 grounding method — 6.1 measured at
 8.5% violations pre-enforcement), then owner decision.
+
+Measured for the strict-header contract (owner's stored session DB, aggregate only):
+**171 structure denies across 27 sessions; 0/171 contained all five canonical labels.**
+No raw prompt text is published, and this is not a pass-rate or model-quality claim —
+it only shows the strict check rejects the same shape the old gate denied.
