@@ -297,7 +297,15 @@ EOF
     elif grep -q 'RELOAD-GATE-DENY' "$CASE_DIR/run2.json"; then verdict_maps="cleared"
     else verdict_maps="inconclusive"; fi
     log "[$CASE_NAME] re-added: PRIMER-R-in-requests=${readd_primer} old-module-prefix-in-requests=${readd_module_old} shell=${verdict_maps}"
-    RESULTS+=("case 3 (package re-import): window plugin-unloaded=$(( window_markers == 0 ? 1 : 0 )) window-gate-gone=$(( window_pass >= 1 ? 1 : 0 )); re-added config picked-up=$(( readd_primer >= 1 ? 1 : 0 )); module re-imported=$(( readd_module_old == 0 ? 1 : 0 )); Maps ${verdict_maps}")
+    # Truthful derivation (review S1): in case 3 the fixture module is NEVER edited, so
+    # the presence/absence of the old module-level prefix cannot distinguish a fresh
+    # import from a cached one — it only proves the plugin is LIVE after the re-add
+    # (the prefix string is hardcoded in the module). The real discriminator is Map
+    # survival: case 2 proved a module re-import CLEARS the module-level Maps, so Maps
+    # surviving the re-add ⇒ the re-add re-registered the CACHED module instance.
+    local module_reimported=0
+    [[ "$verdict_maps" == "cleared" ]] && module_reimported=1
+    RESULTS+=("case 3 (package re-import): window plugin-unloaded=$(( window_markers == 0 ? 1 : 0 )) window-gate-gone=$(( window_pass >= 1 ? 1 : 0 )); re-added config picked-up=$(( readd_primer >= 1 ? 1 : 0 )); module re-imported=${module_reimported} (Maps ${verdict_maps} — a re-import would clear them, cf. case 2; plugin live: old-module-prefix-in-requests=${readd_module_old})")
     [[ "$window_markers" -eq 0 && "$window_pass" -ge 1 && "$readd_primer" -ge 1 && "$readd_module_old" -ge 1 && "$verdict_maps" == "survived" ]] || return 1
   fi
   return 0
