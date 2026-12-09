@@ -127,7 +127,7 @@ opencode-mandator/
 ├── src/
 │   ├── dispatch-policy.ts        # the plugin — enforcement hooks, PRIMER, deny messages (single source of truth)
 │   ├── defaults.ts               # the EMPTY defaults — the all-off config; unconfigured = completely inert (opt-in)
-│   └── config.ts                 # options resolver — 34 options in 7 groups, hybrid failure semantics
+│   └── config.ts                 # options resolver — 34 options in 8 groups, hybrid failure semantics
 ├── plugin-package/               # package-mode entry — the object-form plugins entry loads THIS directory (carries options)
 │   ├── index.ts                  # re-exports the plugin + test seams from src/
 │   └── package.json              # package manifest (exports "./index.ts")
@@ -166,7 +166,7 @@ file-discovered plugins carry no options:
 {
   "plugins": [
     { "package": "~/projects/opencode-mandator/plugin-package",
-      "options": { /* 34 options in 7 groups — see below */ } }
+      "options": { /* 34 options in 8 groups — see below */ } }
   ]
 }
 ```
