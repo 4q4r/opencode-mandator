@@ -31,7 +31,7 @@ read-only sqlite).
 
 Whitelisted **by construction** (never gated, they are the compliance paths):
 `skill`, `read`, `grep`, `glob`, `todo*`, `question`, `read_mcp_resource`,
-non-exa MCP tools **without a skill requirement** (§2 row 11 — since ext 7.1 the
+non-exa MCP tools **without a skill requirement** (§2 row 10 — since ext 7.1 the
 `context7*` / `adb_mcp*` prefixes are the one gated MCP exception).
 
 ## 2. Prerequisites per action
@@ -44,14 +44,13 @@ row below is active only while its option makes the guard meaningful (§6.1 tabl
 | 1 | Any gated tool call | `skill` invoked for **brainstorming**, **grilling**, **build-with-exa**, **context7-mcp** + a completed `read` of `~/.config/opencode/MEMORY.md` |
 | 2 | `subagent` dispatch (additionally) | `skill` for **subagent-driven-development** + **dispatching-parallel-agents** + **prompt-engineering-patterns** + completed reads of `~/.config/opencode/memory/topics/workflow.md` **and** `workflow-git-pr.md` |
 | 3 | `subagent` with `agent: "general"` | Never allowed, any state |
-| 4 | `subagent` without `background: true` | Never allowed, any state (strict: `false` **and** omitted both deny) |
-| 5 | Fresh `subagent` dispatch / long Stitch prompt | The free-text `prompt` must contain the structural blocks — see "Prompt-structure gate" below |
-| 6 | Fresh `subagent` dispatch (additionally) | The brief must **mandate reading global memory** — keyword presence: `MEMORY.md`, `memory/topics`, `memory/projects`, "global memory", or the RU «глобальная память» forms — see "ext 6 wave" below |
-| 7 | `write` to an existing global memory file | Never allowed, any state — append/supersede via `edit`; creating a NEW memory file passes |
-| 8 | `subagent` with `agent` missing/empty | Never allowed, any state (actionable deny; `agent: "general"` still gets the row-3 ban message) |
-| 9 | `subagent` fresh dispatch identical to an earlier one in the same session (same agent + prompt), count reaching 4 | Never allowed from the 4th identical fresh dispatch — 3 identical executions pass; per-session counter (djb2), continuations exempt — see "ext 6 wave" below |
-| 10 | `subagent` continuation of the same child session within one parent session, count passing 6 | Never allowed from the 7th continuation of the same child — 6 pass (increment-then-check on continuations that reach the check; denials by earlier gates never increment — cap denials and overrides do); a continuation prompt carrying `[chain-cap-override] <reason>` may pass beyond the cap — see "ext 6 wave" below |
-| 11 | Gated MCP tool starting with a skill-requirement prefix — `context7*` / `adb_mcp*` (ext 7.1, prefix match on the flat `<server>_<tool>` name) | `skill` for the mapped skill: `context7*` → **context7-mcp**, `adb_mcp*` → **adb-mcp**. Honest inertness note: the `context7` entry cannot fire while context7-mcp is mandatory (row 1 gates every gated call on it first) — kept in the table for message specificity + future-proofing if the mandatory set ever changes; the live enforcement of this row is the `adb_mcp` entry. Deliberately no mappings for zai-mcp-server / cloakbrowser / stitch / ssh-any / circumvention-corpus — no related skills exist (docs/BACKLOG.md) |
+| 4 | Fresh `subagent` dispatch / long Stitch prompt | The free-text `prompt` must contain the structural blocks — see "Prompt-structure gate" below |
+| 5 | Fresh `subagent` dispatch (additionally) | The brief must **mandate reading global memory** — keyword presence: `MEMORY.md`, `memory/topics`, `memory/projects`, "global memory", or the RU «глобальная память» forms — see "ext 6 wave" below |
+| 6 | `write` to an existing global memory file | Never allowed, any state — append/supersede via `edit`; creating a NEW memory file passes |
+| 7 | `subagent` with `agent` missing/empty | Never allowed, any state (actionable deny; `agent: "general"` still gets the row-3 ban message) |
+| 8 | `subagent` fresh dispatch identical to an earlier one in the same session (same agent + prompt), count reaching 4 | Never allowed from the 4th identical fresh dispatch — 3 identical executions pass; per-session counter (djb2), continuations exempt — see "ext 6 wave" below |
+| 9 | `subagent` continuation of the same child session within one parent session, count passing 6 | Never allowed from the 7th continuation of the same child — 6 pass (increment-then-check on continuations that reach the check; denials by earlier gates never increment — cap denials and overrides do); a continuation prompt carrying `[chain-cap-override] <reason>` may pass beyond the cap — see "ext 6 wave" below |
+| 10 | Gated MCP tool starting with a skill-requirement prefix — `context7*` / `adb_mcp*` (ext 7.1, prefix match on the flat `<server>_<tool>` name) | `skill` for the mapped skill: `context7*` → **context7-mcp**, `adb_mcp*` → **adb-mcp**. Honest inertness note: the `context7` entry cannot fire while context7-mcp is mandatory (row 1 gates every gated call on it first) — kept in the table for message specificity + future-proofing if the mandatory set ever changes; the live enforcement of this row is the `adb_mcp` entry. Deliberately no mappings for zai-mcp-server / cloakbrowser / stitch / ssh-any / circumvention-corpus — no related skills exist (docs/BACKLOG.md) |
 
 Rationale (owner decision 2026-10-24): **prompt-engineering-patterns** is mandated on the
 dispatch path because dispatch briefs (subagent prompts) and agent-MCP prompts are prompts —
@@ -83,9 +82,9 @@ Exemptions (by design — don't block commands where free text cannot or should 
   lives in the session DB); no live Stitch calls existed at implementation time — a rename
   would silently disable the check (same degradation as the tool-description hint).
 
-Ordering: bans (incl. rows 3, 4, 8) → skill/memory gate → MCP→skill gate (row 11) →
+Ordering: bans (incl. rows 3 and 7) → skill/memory gate → MCP→skill gate (row 10) →
 structure check → memory-mandate check → per-path counter — identical-dispatch breaker on
-the fresh path (row 9), continuation-chain cap on continuations (row 10). Compliance first —
+the fresh path (row 8), continuation-chain cap on continuations (row 9). Compliance first —
 load the skill, then the brief is validated, then its memory mandate is verified, and only
 then does the per-path counter run, so compliance-teaching denies keep precedence: a gate/
 structure deny never consumes a counter, and a continuation increments the cap only after
@@ -174,23 +173,22 @@ the re-run advice IS valid: re-run with the marker added.
 
 Deny messages list **exactly what is missing** (dynamic), then the comply-then-rerun
 instruction, then the shared **COMPLIANCE WARNING** trailer (below). The ban messages
-(rows 3–4 and 8 above) are checked **before** the skill gate — an absolute ban wins over
+(rows 3 and 7 above) are checked **before** the skill gate — an absolute ban wins over
 the procedural one.
 
 | :-- | Trigger | Deny message (verbatim) |
 | :-- | :-- | :-- |
 | 1 | `agent: "general"` | `DENIED by dispatch-policy plugin: agent type "general" is FORBIDDEN by owner mandate. Re-dispatch with a specialized agent type — e.g. code-reviewer, backend-architect, frontend-developer, trend-researcher (full list: opencode debug agents).` + trailer |
-| 2 | `background !== true` | `DENIED by dispatch-policy plugin: owner mandate requires background:true on every subagent dispatch. Re-dispatch the SAME call with background:true.` + trailer |
-| 3 | Gated call, missing items | `Owner mandate: this action requires, in this session first: <missing items joined by "; ">. Load skills via the `skill` tool (one call per skill); read memory files with the `read` tool. Then re-run this exact call.` + trailer |
-| 4 | Structure check failed (§2 ext 5) | `DENIED by dispatch-policy plugin: prompt-structure check (per the prompt-engineering-patterns skill) on the <target> prompt failed. Missing required block(s): <names joined by "; ">. Structure the prompt with explicit blocks: <profile blocks joined by " / ">. Then re-run this exact call.` + trailer. `<target>` is `subagent dispatch` or `MCP tool "<name>"`; an absent/empty dispatch prompt prepends `The dispatch prompt is missing or empty. ` |
-| 5 | Fresh brief without a memory mandate (§2 row 6) | `DENIED by dispatch-policy plugin: the dispatch brief does not mandate reading global memory (owner hard dispatch protocol: every subagent brief must instruct the subagent to read ~/.config/opencode/MEMORY.md + memory/topics/* + memory/projects/* and list what it read in its report). Add the memory mandate to the brief, then re-run this exact call.` + trailer |
-| 6 | `write` over an existing global memory file (§2 row 7) | `DENIED by dispatch-policy plugin: whole-file write over an EXISTING global memory file is forbidden — whole-file rewrites of memory race concurrent agents (2026-10-09/10 incidents). Append or supersede the entry via the `edit` tool instead (append-only by anchors; supersede-in-place, never full-file write). Creating a NEW memory file is allowed.` + trailer |
-| 7 | `agent` missing/empty (§2 row 8) | `DENIED by dispatch-policy plugin: the dispatch is missing a specialized agent type (agent missing or empty). Pick a specialized agent type — e.g. backend-architect, code-reviewer, frontend-developer, trend-researcher (full list: opencode debug agents) — then re-run this exact call.` + trailer |
-| 8 | Identical fresh dispatch, count reaching 4 in one session (§2 row 9) | `DENIED by dispatch-policy plugin: identical dispatch sent <N> times in this session — runaway-loop guard on identical (agent, prompt) pairs. This deny is final for identical resends: differentiate the briefs (per-perspective prompts) or escalate to the owner.` — **no trailer, the deliberate exception to the "+ trailer" convention**: the trailer's "must be re-dispatched" wording contradicts the guard, and the message intentionally carries no "re-run this exact call" instruction (re-running is exactly what is denied). `<N>` is the live per-session count; the first deny fires at N = 4 |
-| 9 | Continuation chain of one child passing 6 in one session, no valid override marker (§2 row 10) | `DENIED by dispatch-policy plugin: this child-session continuation chain reached <N> continuations in one session (cap 6) — persistent-worker pumping of one child session is the anti-pattern the owner bans (2026-09-20; PR97/PR111). Start a FRESH agent instead and hand off state via a git branch + a structured brief. To continue once beyond the cap deliberately, add [chain-cap-override] <reason> to the continuation prompt, then re-run this exact call.` + trailer — here the re-run advice IS valid: the re-run carries the added marker, and this one dispatch then passes (the counter still increments). `<N>` is the live per-(parent, child) count; the first deny fires at N = 7 |
-| 10 | Gated MCP tool matching a skill-requirement prefix with the mapped skill not loaded, at a base-complete session (§2 row 11) | `DENIED by dispatch-policy plugin: MCP tool "<tool>" requires its skill first. Invoke `skill` with id "<skill>" — it defines the correct usage of this server's tools (<hint>) — then re-run this exact call.` + trailer — `<hint>` is per skill: context7-mcp → `for context7: resolve-library-id before query-docs`; adb-mcp → `for adb-mcp: read the accessibility tree before tapping`; unknown skill → `load it before driving this server`. At zero state this message never fires: the row-3 base deny keeps precedence (it already lists `skill "context7-mcp"`) |
+| 2 | Gated call, missing items | `Owner mandate: this action requires, in this session first: <missing items joined by "; ">. Load skills via the `skill` tool (one call per skill); read memory files with the `read` tool. Then re-run this exact call.` + trailer |
+| 3 | Structure check failed (§2 ext 5) | `DENIED by dispatch-policy plugin: prompt-structure check (per the prompt-engineering-patterns skill) on the <target> prompt failed. Missing required block(s): <names joined by "; ">. Structure the prompt with explicit blocks: <profile blocks joined by " / ">. Then re-run this exact call.` + trailer. `<target>` is `subagent dispatch` or `MCP tool "<name>"`; an absent/empty dispatch prompt prepends `The dispatch prompt is missing or empty. ` |
+| 4 | Fresh brief without a memory mandate (§2 row 5) | `DENIED by dispatch-policy plugin: the dispatch brief does not mandate reading global memory (owner hard dispatch protocol: every subagent brief must instruct the subagent to read ~/.config/opencode/MEMORY.md + memory/topics/* + memory/projects/* and list what it read in its report). Add the memory mandate to the brief, then re-run this exact call.` + trailer |
+| 5 | `write` over an existing global memory file (§2 row 6) | `DENIED by dispatch-policy plugin: whole-file write over an EXISTING global memory file is forbidden — whole-file rewrites of memory race concurrent agents (2026-10-09/10 incidents). Append or supersede the entry via the `edit` tool instead (append-only by anchors; supersede-in-place, never full-file write). Creating a NEW memory file is allowed.` + trailer |
+| 6 | `agent` missing/empty (§2 row 7) | `DENIED by dispatch-policy plugin: the dispatch is missing a specialized agent type (agent missing or empty). Pick a specialized agent type — e.g. backend-architect, code-reviewer, frontend-developer, trend-researcher (full list: opencode debug agents) — then re-run this exact call.` + trailer |
+| 7 | Identical fresh dispatch, count reaching 4 in one session (§2 row 8) | `DENIED by dispatch-policy plugin: identical dispatch sent <N> times in this session — runaway-loop guard on identical (agent, prompt) pairs. This deny is final for identical resends: differentiate the briefs (per-perspective prompts) or escalate to the owner.` — **no trailer, the deliberate exception to the "+ trailer" convention**: the trailer's "must be re-dispatched" wording contradicts the guard, and the message intentionally carries no "re-run this exact call" instruction (re-running is exactly what is denied). `<N>` is the live per-session count; the first deny fires at N = 4 |
+| 8 | Continuation chain of one child passing 6 in one session, no valid override marker (§2 row 9) | `DENIED by dispatch-policy plugin: this child-session continuation chain reached <N> continuations in one session (cap 6) — persistent-worker pumping of one child session is the anti-pattern the owner bans (2026-09-20; PR97/PR111). Start a FRESH agent instead and hand off state via a git branch + a structured brief. To continue once beyond the cap deliberately, add [chain-cap-override] <reason> to the continuation prompt, then re-run this exact call.` + trailer — here the re-run advice IS valid: the re-run carries the added marker, and this one dispatch then passes (the counter still increments). `<N>` is the live per-(parent, child) count; the first deny fires at N = 7 |
+| 9 | Gated MCP tool matching a skill-requirement prefix with the mapped skill not loaded, at a base-complete session (§2 row 10) | `DENIED by dispatch-policy plugin: MCP tool "<tool>" requires its skill first. Invoke `skill` with id "<skill>" — it defines the correct usage of this server's tools (<hint>) — then re-run this exact call.` + trailer — `<hint>` is per skill: context7-mcp → `for context7: resolve-library-id before query-docs`; adb-mcp → `for adb-mcp: read the accessibility tree before tapping`; unknown skill → `load it before driving this server`. At zero state this message never fires: the row-2 base deny keeps precedence (it already lists `skill "context7-mcp"`) |
 
-Shared trailer (verbatim, appended to every deny message **except row 8** — the
+Shared trailer (verbatim, appended to every deny message **except row 7** — the
 identical-dispatch breaker deny is final for identical resends and deliberately omits both
 the trailer and any re-run instruction, owner decision 2026-10-25):
 
@@ -218,10 +216,10 @@ hardcoded generic line `DENIED by dispatch-policy plugin: this action violates t
 configured dispatch policy; the deny template for this guard is not configured. Fix the
 plugin options in opencode.json, run \`opencode service restart\`, then re-run this
 exact call.` (CONFIG-ERROR-style, never configurable). What is NOT configurable: the
-trailer's **presence** on every deny except row 8 (a code rule — a configured row-8
+trailer's **presence** on every deny except row 7 (a code rule — a configured row-7
 template stays trailer-less whatever it says), the `DENIED by dispatch-policy plugin:` /
 `Owner mandate:` prefixes (they live inside the default templates, so an override
-carries its own attribution), and the row-4 empty-prompt prefix. An unknown `{var}` in
+carries its own attribution), and the row-3 empty-prompt prefix. An unknown `{var}` in
 a configured template falls back to the empty default (generic line) + a recorded
 problem (§6.3).
 
@@ -255,7 +253,7 @@ defaults, and error handling (`src/config.ts` → `resolveOptions`).
 2026-11-07 — supersedes the Phase 0-3 zero-change premise):** empty/absent options are
 VALID and make the plugin completely INERT — no gates, no denies, no primer injection,
 no description hint, no config problems. Enforcement exists ONLY via explicit
-configuration. The canonical owner setup (the pre-flip defaults verbatim: all 36 option
+configuration. The canonical owner setup (the pre-flip defaults verbatim: all 34 option
 values including the message templates, the COMPLIANCE_WARNING trailer, and the PRIMER
 text) lives in [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
@@ -267,19 +265,18 @@ Every guard runs ONLY when its configuration makes it meaningful:
 | :-- | Guard | On condition (off otherwise) |
 | :-- | :-- | :-- |
 | 1 | `general` agent ban | `dispatch.forbiddenAgents` non-empty (deny when `agent` matches any entry) |
-| 2 | Background ban | `dispatch.requireBackground: true` |
-| 3 | Agent-missing deny | `dispatch.requireAgent: true` |
-| 4 | Base skill/memory gate | the gated set is non-empty: `gates.tools` + `gates.exaSubstring` (non-empty string) + `gates.mcpRequirements` prefixes |
-| 5 | Orchestrator preflight | `skills.orchestrator` non-empty (+ the non-memory read targets demanded on the dispatch path) |
-| 6 | Fresh-dispatch structure check | `structure.subagentProfile` non-empty (blocks cross-validated) |
-| 7 | Memory-mandate keyword check | `gates.memoryMandatePattern` non-empty (compilable) |
-| 8 | Identical-dispatch breaker | `caps.identicalMax` non-null |
-| 9 | Continuation-chain cap | `caps.chainMax` non-null (an empty `caps.chainOverrideMarker` accepts NO escape marker) |
-| 10 | Memory-overwrite guard | `paths.memoryIndex` AND `paths.memoryTree` both non-empty |
-| 11 | Stitch structure check | `structure.stitchPromptTools` non-empty AND `structure.stitchMinPrompt` non-null AND `structure.stitchProfile` non-empty |
-| 12 | MCP→skill gate | per `gates.mcpRequirements` entries |
-| 13 | Primer injection | resolved `primer.text` non-empty |
-| 14 | Description hint | `dispatch.tools` non-empty AND `messages.descriptionHint` non-empty |
+| 2 | Agent-missing deny | `dispatch.requireAgent: true` |
+| 3 | Base skill/memory gate | the gated set is non-empty: `gates.tools` + `gates.exaSubstring` (non-empty string) + `gates.mcpRequirements` prefixes |
+| 4 | Orchestrator preflight | `skills.orchestrator` non-empty (+ the non-memory read targets demanded on the dispatch path) |
+| 5 | Fresh-dispatch structure check | `structure.subagentProfile` non-empty (blocks cross-validated) |
+| 6 | Memory-mandate keyword check | `gates.memoryMandatePattern` non-empty (compilable) |
+| 7 | Identical-dispatch breaker | `caps.identicalMax` non-null |
+| 8 | Continuation-chain cap | `caps.chainMax` non-null (an empty `caps.chainOverrideMarker` accepts NO escape marker) |
+| 9 | Memory-overwrite guard | `paths.memoryIndex` AND `paths.memoryTree` both non-empty |
+| 10 | Stitch structure check | `structure.stitchPromptTools` non-empty AND `structure.stitchMinPrompt` non-null AND `structure.stitchProfile` non-empty |
+| 11 | MCP→skill gate | per `gates.mcpRequirements` entries |
+| 12 | Primer injection | resolved `primer.text` non-empty |
+| 13 | Description hint | `dispatch.tools` non-empty AND `messages.descriptionHint` non-empty |
 
 CONFIG-ERROR denies remain hardcoded (they report the config itself — never
 configurable). A firing guard whose deny template is `""` still DENIES: the text falls
@@ -311,7 +308,7 @@ back to the hardcoded generic line (§3).
   untouched), prints the ready-to-paste global-config snippet with the double-load
   warning, and points at `scripts/probe-options.sh` for the end-to-end options probe.
 
-### 6.2 Option table (36 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (34 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
@@ -321,7 +318,6 @@ behavior tables describe. Any of them can be overridden per install.
 | :-- | :-- | :-- | :-- | :-- |
 | 1 | `dispatch.tools` | `string[]` | `["subagent"]` | Which tool names are dispatch-shaped (bans, structure gate, breakers, tool-description hint targets the first entry); `[]` = dispatch guards inert |
 | 2 | `dispatch.forbiddenAgents` | `string[]` | `["general"]` | The agent ban list — a dispatch is denied when `agent` matches ANY entry; `[]` = no agent ban |
-| 3 | `dispatch.requireBackground` | `boolean` | `true` | `false` stops denying `background !== true` |
 | 4 | `dispatch.requireAgent` | `boolean` | `true` | `false` disables the agent-missing deny (the general ban is independent) |
 | 5 | `skills.mandatory` | `string[]` | 4 skills (brainstorming, grilling, build-with-exa, context7-mcp) | The base gate's required skill list; `[]` = valid, base gate inert **for skills** (the read prerequisite is a `readTargets` concern, row 12) |
 | 6 | `skills.orchestrator` | `string[]` | 3 skills (subagent-driven-development, dispatching-parallel-agents, prompt-engineering-patterns) | Extra skills required on the dispatch path only; `[]` = valid, orchestrator skills waived (the non-memory reads stay — same row-12 note) |
@@ -340,17 +336,16 @@ behavior tables describe. Any of them can be overridden per install.
 | 19 | `caps.chainOverrideMarker` | `string` | `"[chain-cap-override]"` | The Variant-A escape token (marker + non-empty reason); compiled to `escape(marker) + \s*\S/i` per setup; `""` (the built-in default) = NO escape marker accepted — over-cap continuations cannot unlock |
 | 20 | `paths.memoryIndex` | `string` (path, `~` ok) | `"~/.config/opencode/MEMORY.md"` | The root index file protected by the ext-6.6 overwrite guard (resolve + exact-match rule preserved); `""` (the built-in default) = guard off |
 | 21 | `paths.memoryTree` | `string` (dir, `~` ok) | `"~/.config/opencode/memory"` | The protected tree (home-anchored containment; dot-segment bypass still impossible — resolution before classification); `""` (the built-in default) = guard off |
-| 22 | `messages.complianceWarning` | `string` (template, no `{var}`) | the shared trailer verbatim | Wording of the deny trailer — **presence is fixed in code** (§6.3, §3): appended to every deny except row 8, whatever this option says |
+| 22 | `messages.complianceWarning` | `string` (template, no `{var}`) | the shared trailer verbatim | Wording of the deny trailer — **presence is fixed in code** (§6.3, §3): appended to every deny except row 7, whatever this option says |
 | 23 | `messages.generalBan` | `string` (template, `{agent}`) | §3 row 1 minus trailer | The agent-ban deny; `{agent}` = the banned value |
-| 24 | `messages.backgroundBan` | `string` (template, no `{var}`) | §3 row 2 minus trailer | The background-requirement deny |
-| 25 | `messages.agentMissing` | `string` (template, no `{var}`) | §3 row 7 minus trailer | The ext-6.7 agent-missing deny |
-| 26 | `messages.gateMissing` | `string` (template, `{missing}`) | §3 row 3 minus trailer | The base-gate deny; `{missing}` = the "; "-joined missing list |
-| 27 | `messages.structureFail` | `string` (template, `{target}` `{missing}` `{blocks}`) | §3 row 4 minus trailer | The structure deny; `{target}` = `subagent dispatch` / `MCP tool "<name>"`, `{blocks}` = the " / "-joined profile guide. The empty-prompt prefix stays hardcoded (code rule) |
-| 28 | `messages.memoryMandateFail` | `string` (template, no `{var}`) | §3 row 5 minus trailer | The ext-6.1 memory-mandate deny |
-| 29 | `messages.memoryOverwriteFail` | `string` (template, no `{var}`) | §3 row 6 minus trailer | The ext-6.6 memory-overwrite deny |
-| 30 | `messages.identicalLoopFail` | `string` (template, `{n}`) | §3 row 8 verbatim | The identical-loop deny — **composed WITHOUT the trailer in code regardless of this template's content** (owner ruling 4; a template embedding trailer text is a content bug, caught by e2e tests) |
-| 31 | `messages.chainCapFail` | `string` (template, `{n}` `{cap}`) | §3 row 9 minus trailer | The continuation-chain deny, with the trailer as today |
-| 32 | `messages.mcpSkillFail` | `string` (template, `{tool}` `{skill}` `{hint}`) | §3 row 10 minus trailer | The MCP→skill deny; `{hint}` comes from `messages.mcpSkillHints` |
+| 25 | `messages.agentMissing` | `string` (template, no `{var}`) | §3 row 6 minus trailer | The ext-6.7 agent-missing deny |
+| 26 | `messages.gateMissing` | `string` (template, `{missing}`) | §3 row 2 minus trailer | The base-gate deny; `{missing}` = the "; "-joined missing list |
+| 27 | `messages.structureFail` | `string` (template, `{target}` `{missing}` `{blocks}`) | §3 row 3 minus trailer | The structure deny; `{target}` = `subagent dispatch` / `MCP tool "<name>"`, `{blocks}` = the " / "-joined profile guide. The empty-prompt prefix stays hardcoded (code rule) |
+| 28 | `messages.memoryMandateFail` | `string` (template, no `{var}`) | §3 row 4 minus trailer | The ext-6.1 memory-mandate deny |
+| 29 | `messages.memoryOverwriteFail` | `string` (template, no `{var}`) | §3 row 5 minus trailer | The ext-6.6 memory-overwrite deny |
+| 30 | `messages.identicalLoopFail` | `string` (template, `{n}`) | §3 row 7 verbatim | The identical-loop deny — **composed WITHOUT the trailer in code regardless of this template's content** (owner ruling 4; a template embedding trailer text is a content bug, caught by e2e tests) |
+| 31 | `messages.chainCapFail` | `string` (template, `{n}` `{cap}`) | §3 row 8 minus trailer | The continuation-chain deny, with the trailer as today |
+| 32 | `messages.mcpSkillFail` | `string` (template, `{tool}` `{skill}` `{hint}`) | §3 row 9 minus trailer | The MCP→skill deny; `{hint}` comes from `messages.mcpSkillHints` |
 | 33 | `messages.mcpSkillHints` | `Record<skill, string>` | 2 entries (context7-mcp, adb-mcp) | Per-skill usage hints substituted into `{hint}`; ANY skill keys are valid (future skills); a missing key → the hardcoded generic `load it before driving this server` |
 | 34 | `messages.descriptionHint` | `string` (template, no `{var}`) | the policy hint verbatim | The one-line hint appended to the first dispatch tool's description at selection time |
 | 35 | `primer.mode` | `"default" \| "replace" \| "append"` | `"default"` | `default` → the configured `primer.text` when present, else nothing (the opt-in flip: there is no shipped primer to pin — a bare `primer.text` IS effective); `replace` → `primer.text` verbatim (explicit form, identical outcome); `append` → built-in default + `"\n\n"` + `primer.text` (the built-in default is `""`, so append resolves to just the text) |
@@ -406,7 +401,7 @@ behavior tables describe. Any of them can be overridden per install.
 - **`{var}` substitution rule (Phase 3)**: each message template accepts exactly the
   placeholders its deny builder substitutes (row 22: none; 23: `{agent}`; 26:
   `{missing}`; 27: `{target}` `{missing}` `{blocks}`; 30: `{n}`; 31: `{n}` `{cap}`;
-  32: `{tool}` `{skill}` `{hint}`; 24/25/28/29/33/34: none). A configured template
+  32: `{tool}` `{skill}` `{hint}`; 25/28/29/33/34: none). A configured template
   referencing anything else is caught at resolve time: fallback to the default template
   + problem (the placeholder would otherwise leak into denies verbatim). Trailer
   presence and the identical-loop no-trailer exception are **code rules**, not template
@@ -438,7 +433,6 @@ behavior tables describe. Any of them can be overridden per install.
         "dispatch": {
           "tools": ["subagent"],
           "forbiddenAgents": ["general"], // universal hygiene — kept
-          "requireBackground": true,
           "requireAgent": true
         },
         "skills": {

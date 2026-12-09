@@ -25,8 +25,8 @@ import { resolveOptions } from "./config.ts"
 // CONFIG-ERROR naming the path) / structure.subagentProfile / structure.stitchProfile
 // (cross-validated against blocks) / structure.stitchPromptTools / structure.stitchMinPrompt,
 // paths.memoryIndex / paths.memoryTree. Flexibility Phase 3 (owner-approved,
-// 2026-11-07) wires the PRESENTATION groups (+15; 36 total — the taxonomy is
-// complete): messages.* (13 deny/description templates consumed by the deny builders
+// 2026-11-07) wires the PRESENTATION groups (+14; 34 total — the taxonomy is
+// complete): messages.* (12 deny/description templates consumed by the deny builders
 // via fill(); an unknown {var} ⇒ fallback to the default template + problem) and
 // primer.mode/text ("default" → DEFAULTS.primer.text verbatim; "replace" → configured
 // text verbatim; "append" → default + "\n\n" + configured). Presentation problems are
@@ -37,49 +37,47 @@ import { resolveOptions } from "./config.ts"
 //
 // Layers:
 //   1. Deny subagent dispatches with agent:"general" (owner ban) — actionable deny message.
-//   2. Require background:true on every subagent dispatch — DENY, never rewrite
-//      (the agent must learn the rule; honest failure per owner decision).
-//   3. Inject the owner-approved PRIMER as a system text part before every model request.
-//   4. Append a one-line policy hint to the subagent tool description (selection-time
+//   2. Inject the owner-approved PRIMER as a system text part before every model request.
+//   3. Append a one-line policy hint to the subagent tool description (selection-time
 //      prevention, layered on top of the interception above).
-//   5. Skill gate (ext 1-2 + 7.1): gated tool calls are DENIED until the session invoked
+//   4. Skill gate (ext 1-2 + 7.1): gated tool calls are DENIED until the session invoked
 //      `skill` for brainstorming, grilling, build-with-exa, context7-mcp. Gated set:
 //      edit, write, shell(+bash, apply_patch legacy), subagent, webfetch, websearch,
 //      execute (Code Mode — can compose tools.exa.* internally), MCP tools matching
-//      /exa/, plus MCP tools with a skill requirement (layer 14 prefixes).
-//   6. Memory-read prerequisite + orchestrator preflight (ext 3): every gated call
+//      /exa/, plus MCP tools with a skill requirement (layer 13 prefixes).
+//   5. Memory-read prerequisite + orchestrator preflight (ext 3): every gated call
 //      additionally requires a completed `read` of ~/.config/opencode/MEMORY.md in
 //      this session; subagent dispatches additionally require skills
 //      subagent-driven-development + dispatching-parallel-agents +
 //      prompt-engineering-patterns (ext 4: dispatch briefs and agent-MCP prompts are
 //      prompts) and reads of memory/topics/workflow.md + workflow-git-pr.md. Deny
 //      lists exactly what is missing.
-//   7. Compliance warning (ext 4): every deny message ends with a declarative
+//   6. Compliance warning (ext 4): every deny message ends with a declarative
 //      warning that output violating the applied skills' requirements is REJECTED,
 //      including subagents dispatched with a poorly written brief. This is a
 //      deterrent by owner decision — NOT mechanically verified anywhere in this
 //      plugin (documented honestly in docs/RULES.md §3).
-//   8. Prompt-structure gate (ext 5): the free-text `prompt` of a subagent dispatch
+//   7. Prompt-structure gate (ext 5): the free-text `prompt` of a subagent dispatch
 //      must contain the structural blocks mandated by the prompt-engineering-patterns
 //      skill (Role / Task / Context / Constraints / Output format); the three Stitch
 //      free-text prompt tools get a 4-block profile (no Role). Deterministic
 //      keyword-presence check — the honest, checkable subset of "no bad prompts".
-//   9. Memory-mandate keyword (ext 6.1): a fresh dispatch brief must mandate reading
+//   8. Memory-mandate keyword (ext 6.1): a fresh dispatch brief must mandate reading
 //      global memory (owner hard dispatch protocol 2026-10-10) — keyword presence of
 //      MEMORY.md / memory/topics / memory/projects / "global memory" / the RU
 //      «глобальная память» forms. Continuations (sessionID) exempt. Runs AFTER the
 //      structure check (ordering: bans → gate → structure → memory-mandate).
-//  10. Memory whole-file overwrite guard (ext 6.6): `write` over an EXISTING file under
+//   9. Memory whole-file overwrite guard (ext 6.6): `write` over an EXISTING file under
 //      the home-anchored ~/.config/opencode/memory/ tree (incl. the root MEMORY.md) is
 //      DENIED — memory is append-only by anchors, supersede via `edit`; creating NEW
 //      memory files passes. Paths are resolved before classification (normalize +
 //      containment — fix round 1); existence goes through the _testStat seam (tests stub
 //      it; they never touch real files under ~/.config/opencode/). Hygiene backstop, NOT
 //      a security boundary: a stat failure allows the call.
-//  11. Agent-missing deny (ext 6.7): dispatches with `agent` missing/empty get an
+//  10. Agent-missing deny (ext 6.7): dispatches with `agent` missing/empty get an
 //      actionable deny instead of the generic runtime schema error; the "general" ban
 //      still wins for agent === "general".
-//  12. Identical-dispatch circuit breaker (ext 6.4): a fresh dispatch identical to an
+//  11. Identical-dispatch circuit breaker (ext 6.4): a fresh dispatch identical to an
 //      earlier one in the same session (djb2 digest as BUCKET INDEX over agent + NUL +
 //      prompt, exact (agent, prompt) comparison inside each bucket — fix round 1,
 //      32-bit collisions are real; per-session counters) is DENIED when the count
@@ -87,7 +85,7 @@ import { resolveOptions } from "./config.ts"
 //      fresh path (after the structure and memory-mandate checks, so compliance-teaching
 //      denies keep precedence). The deny deliberately carries NO compliance trailer and
 //      NO re-run instruction: re-running is exactly what is being denied.
-//  13. Continuation-chain cap (ext 6.3): a continuation of the same child session
+//  12. Continuation-chain cap (ext 6.3): a continuation of the same child session
 //      within one parent session is DENIED when its per-(parent, child) count passes
 //      6 — 6 continuations pass, the 7th denies (increment-then-check; denied calls
 //      and overrides both increment — the counter tracks reality). Variant A escape
@@ -100,13 +98,13 @@ import { resolveOptions } from "./config.ts"
 //      never consumes the cap). The deny carries the live count, the fresh-agent
 //      recovery, the marker instruction, and the shared COMPLIANCE_WARNING trailer
 //      (here the re-run advice IS valid — re-run with the marker).
-//  14. MCP→skill gate (ext 7.1): an MCP tool whose server has a related skill is DENIED
+//  13. MCP→skill gate (ext 7.1): an MCP tool whose server has a related skill is DENIED
 //      until that skill is loaded in the session. gates.mcpRequirements (a Phase-2
 //      option; defaults to today's table) matches by
 //      PREFIX on the flat MCP tool name (V2 convention "<server>_<tool>", unsupported
 //      chars → "_": server "adb-mcp" → prefix "adb_mcp_"; the context7 tools are
 //      "context7_resolve_library_id" / "context7_query_docs"). The prefixes also extend
-//      the gated set (layer 5), so a zero-state MCP call receives the BASE deny — the
+//      the gated set (layer 4), so a zero-state MCP call receives the BASE deny — the
 //      MCP-specific message fires only on top of a base-complete session, keeping
 //      compliance-teaching denies first. Check site: inside the gated-call flow, AFTER
 //      the base skill/memory gate, BEFORE the ext-5 structure chain. Honest note: the
@@ -130,7 +128,7 @@ import { resolveOptions } from "./config.ts"
 //   - Deny-by-throw: core/src/plugin/hooks.ts — "Only tool execute.before may fail:
 //     a Tool.Error rejects the call before it runs"; ToolFailures["execute.before"] = Tool.Error.
 //   - Dispatch tool is named "subagent" on v2.0.27 (legacy "task" retired 2026-09-16).
-//   - Dispatch args {agent, background, prompt, sessionID?}; skill arg {id}; read arg
+//   - Dispatch args {agent, prompt, sessionID?}; skill arg {id}; read arg
 //     {path} (session DB).
 //   - read inputs occur in both absolute and ~/ forms (11 stored ~/ calls).
 //   - MCP tools appear under flat "<server>_<tool>" names in execute hooks
@@ -158,7 +156,7 @@ import { resolveOptions } from "./config.ts"
 // lives as explicit configuration (canonical snapshot:
 // tests/fixtures/mandator-setup.json → the owner's opencode.json). Every guard runs
 // ONLY when its configuration makes it meaningful:
-//   dispatch bans          — forbiddenAgents non-empty; requireAgent/requireBackground true
+//   dispatch bans          — forbiddenAgents non-empty; requireAgent true
 //   base skill gate        — the gated set (gates.tools + exaSubstring non-empty +
 //                            mcpRequirements prefixes) is non-empty
 //   orchestrator preflight — skills.orchestrator non-empty (via gateMissing)
@@ -301,7 +299,7 @@ const readTargets = new Map<string, Set<string>>()
 // with the same fail-closed restart/hot-reload semantics (cleared when the process
 // restarts or the plugin reloads). Fresh dispatches only: continuations (input.sessionID
 // present) are exempt — they are governed by the ext-6.3 continuation-chain cap
-// (layer 13 below).
+// (layer 12 below).
 type BucketPair = { agent: string; prompt: string; count: number }
 const dispatchHashCount = new Map<string, Map<string, BucketPair[]>>()
 
@@ -423,8 +421,6 @@ export default Plugin.define({
       return rendered(MSG.generalBan, fill(MSG.generalBan, { agent })) + COMPLIANCE_WARNING
     }
 
-    const DENY_BACKGROUND = rendered(MSG.backgroundBan, MSG.backgroundBan) + COMPLIANCE_WARNING
-
     // ext 6.7: actionable deny for missing/empty agent (runtime would only produce the
     // generic schema error "Invalid arguments … agent: Missing key" — no policy guidance).
     const DENY_AGENT_MISSING = rendered(MSG.agentMissing, MSG.agentMissing) + COMPLIANCE_WARNING
@@ -493,7 +489,7 @@ export default Plugin.define({
       )
     }
 
-    // Layer 4: the one-line policy hint appended to the dispatch tool description.
+    // Layer 3: the one-line policy hint appended to the dispatch tool description.
     const DESCRIPTION_HINT = MSG.descriptionHint
 
     const dispatchBroken = CFG.dispatch.problems.length > 0
@@ -567,7 +563,7 @@ export default Plugin.define({
       return false
     }
 
-    // Layers 1+2: intercept subagent dispatches before execution.
+    // Layer 1: intercept subagent dispatches before execution.
     await ctx.tool.hook("execute.before", (event) => {
       if (enforcementDisabled()) return
       const input = (event.input ?? {}) as Record<string, unknown>
@@ -578,13 +574,12 @@ export default Plugin.define({
         // ext 6.7: actionable deny for missing/empty agent, BEFORE the general ban —
         // the message teaches agent selection. "general" is a non-empty string, so the
         // ban below still wins for agent === "general". requireAgent=false (option)
-        // disables this deny (layer 2 inert, design §A #4).
+        // disables this deny (this layer inert, design §A #4).
         if (CFG.dispatch.requireAgent && (typeof input.agent !== "string" || input.agent.trim() === ""))
           throw new Error(DENY_AGENT_MISSING)
         // Phase 1: forbiddenAgents is a LIST — deny when the agent matches ANY entry.
         if (typeof input.agent === "string" && forbiddenAgents.includes(input.agent))
           throw new Error(denyGeneral(input.agent))
-        if (CFG.dispatch.requireBackground && input.background !== true) throw new Error(DENY_BACKGROUND)
       }
       // Skill + memory gate: gated actions wait until this session loaded the
       // mandatory skills and read root MEMORY.md; dispatches additionally need the
@@ -821,7 +816,7 @@ export default Plugin.define({
       }
     })
 
-    // Layer 3: PRIMER as a system text part before every agent model request
+    // Layer 2: PRIMER as a system text part before every agent model request
     // (survives compaction automatically — system parts are reassembled per request).
     // Flexibility Phase 1: when the resolved options carry problems (errors AND
     // warnings), an additional system text part naming them is pushed AFTER the primer
