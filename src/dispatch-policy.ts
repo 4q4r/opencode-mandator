@@ -101,17 +101,21 @@ import { resolveOptions } from "./config.ts"
 //  13. MCP→skill gate (ext 7.1): an MCP tool whose server has a related skill is DENIED
 //      until that skill is loaded in the session. gates.mcpRequirements (a Phase-2
 //      option; defaults to today's table) matches by
-//      PREFIX on the flat MCP tool name (V2 convention "<server>_<tool>", unsupported
-//      chars → "_": server "adb-mcp" → prefix "adb_mcp_"; the context7 tools are
-//      "context7_resolve_library_id" / "context7_query_docs"). The prefixes also extend
-//      the gated set (layer 4), so a zero-state MCP call receives the BASE deny — the
-//      MCP-specific message fires only on top of a base-complete session, keeping
-//      compliance-teaching denies first. Check site: inside the gated-call flow, AFTER
+//      PREFIX on the flat MCP tool name (V2 convention "<server>_<tool>":
+//      letters/numbers/_/- are KEPT, other chars → "_" — so server "adb-mcp" yields
+//      flat names "adb-mcp_<tool>", v2.3.2 live probe + official docs; the context7
+//      tools are "context7_resolve_library_id" / "context7_query_docs"). The prefixes
+//      also extend the gated set (layer 4), so a zero-state MCP call receives the BASE
+//      deny — the MCP-specific message fires only on top of a base-complete session,
+//      keeping compliance-teaching denies first. Check site: inside the gated-call flow, AFTER
 //      the base skill/memory gate, BEFORE the ext-5 structure chain. Honest note: the
-//      "context7" entry cannot fire while context7-mcp is mandatory (the base gate
-//      already requires it for every gated call) — kept for message specificity +
-//      future-proofing if the mandatory set ever changes; the live enforcement of this
-//      gate is the "adb_mcp" entry. No mappings for the five skill-less MCP servers
+//      live enforcement of this gate is currently VACUOUS — the "context7" entry cannot
+//      fire while context7-mcp is mandatory (the base gate already requires it for
+//      every gated call; kept for message specificity + future-proofing if the
+//      mandatory set ever changes), and the canonical "adb_mcp" prefix does NOT match
+//      the adb-mcp server's real flat names ("adb-mcp_<tool>", hyphen kept) — adding
+//      the "adb-mcp" prefix alias is a deliberately deferred config-only follow-up
+//      (D-I6). No mappings for the five skill-less MCP servers
 //      (zai-mcp-server, cloakbrowser, stitch, ssh-any, circumvention-corpus) —
 //      docs/BACKLOG.md.
 //
@@ -123,11 +127,15 @@ import { resolveOptions } from "./config.ts"
 //     live during ext 3 — recovery required deleting the file out-of-band; edit
 //     live plugin files with ONE atomic write, never multi-edit sequences).
 //
-// Verified against the installed OpenCode v2.0.27:
+// Runtime verification evidence (v2.3.2 — live probes 2026-12-09, PR #21:
+// scripts/probe-tool-names.sh / probe-options.sh / probe-reload.sh; originally
+// inspected against v2.0.27 2026-10-14, re-verified or retired):
 //   - Local plugin dirs scanned: ["plugin", "plugins"] (core/src/plugin/source-directory.ts).
 //   - Deny-by-throw: core/src/plugin/hooks.ts — "Only tool execute.before may fail:
 //     a Tool.Error rejects the call before it runs"; ToolFailures["execute.before"] = Tool.Error.
-//   - Dispatch tool is named "subagent" on v2.0.27 (legacy "task" retired 2026-09-16).
+//   - Dispatch tool is named "subagent" (legacy "task" retired 2026-09-16; the
+//     dispatch shape {agent, prompt, sessionID?} is re-exercised live on v2.3.2
+//     by the PR-3 probes).
 //   - Dispatch args {agent, prompt, sessionID?}; skill arg {id}; read arg
 //     {path} (session DB).
 //   - read inputs occur in both absolute and ~/ forms (11 stored ~/ calls).
