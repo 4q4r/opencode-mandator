@@ -173,7 +173,8 @@ file-discovered plugins carry no options:
 
 - **Canonical setup** — [`tests/fixtures/mandator-setup.json`](tests/fixtures/mandator-setup.json):
   8 option groups (`dispatch`, `skills`, `gates`, `structure`, `caps`, `paths`, `messages`,
-  `primer`) carrying the pre-flip defaults verbatim; the owner setup RULES.md documents.
+  `primer`) carrying the pre-flip defaults plus the post-flip deltas (`patch` added to the
+  gated tool set, the dead background option retired); the owner setup RULES.md documents.
 - **Worked examples** — [`docs/CONFIG-EXAMPLES.md`](docs/CONFIG-EXAMPLES.md):
   alternative setup, minimal override, primer append.
 - **Normative spec** — [`docs/RULES.md` §6](docs/RULES.md): the full option table,

@@ -7,9 +7,11 @@
 //
 // OPT-IN FLIP (owner decision 2026-11-07): with no options the plugin is INERT, so the
 // behavior suite runs against the CANONICAL SETUP FIXTURE (tests/fixtures/
-// mandator-setup.json — the owner setup as options, extracted verbatim from the
-// pre-flip defaults). Same deny expectations as before: the fixture carries today's
-// message texts, and the fixture's enforcement values ARE the old defaults.
+// mandator-setup.json — the owner setup as options: the pre-flip defaults plus the
+// post-flip deltas, currently `patch` added to the gated tool set and the dead
+// background option retired). Same deny expectations as before: the fixture carries
+// today's message texts, and its enforcement values ARE the pre-flip defaults plus
+// those deltas.
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test"
 import os from "node:os"
 import path from "node:path"
@@ -69,7 +71,7 @@ const GOOD_STITCH_PROMPT =
   "external images. Output format: one screen with KPI cards, a weekly chart, and a bottom tab bar."
 
 beforeAll(async () => {
-  ctx.options = SETUP // the canonical owner setup — the pre-flip defaults as options
+  ctx.options = SETUP // the canonical owner setup — the pre-flip defaults plus the deltas, as options
   await plugin.setup(ctx)
 })
 

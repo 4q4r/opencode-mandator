@@ -253,9 +253,11 @@ defaults, and error handling (`src/config.ts` → `resolveOptions`).
 2026-11-07 — supersedes the Phase 0-3 zero-change premise):** empty/absent options are
 VALID and make the plugin completely INERT — no gates, no denies, no primer injection,
 no description hint, no config problems. Enforcement exists ONLY via explicit
-configuration. The canonical owner setup (the pre-flip defaults verbatim: all 34 option
-values including the message templates, the COMPLIANCE_WARNING trailer, and the PRIMER
-text) lives in [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
+configuration. The canonical owner setup (the pre-flip defaults plus the post-flip
+deltas — currently `patch` added to the gated tool set and the dead background option
+retired: all 34 option values including the message templates, the COMPLIANCE_WARNING
+trailer, and the PRIMER text) lives in
+[`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
 
 ### 6.0 When each guard is on (guard gating on configured presence)
