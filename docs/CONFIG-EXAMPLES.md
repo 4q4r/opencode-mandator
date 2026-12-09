@@ -71,7 +71,7 @@ guard, the full deny-wording set with the COMPLIANCE WARNING trailer, and the
           "memoryIndex": "~/.config/opencode/MEMORY.md",
           "memoryTree": "~/.config/opencode/memory"
         },
-        "messages": { "…13 deny/description templates incl. the COMPLIANCE WARNING trailer — verbatim in the fixture…" : "…" },
+        "messages": { "…12 deny/description templates incl. the COMPLIANCE WARNING trailer — verbatim in the fixture…" : "…" },
         "primer": { "mode": "default", "text": "…the 13-bullet PRIMER v2 — verbatim in the fixture…" }
       }
     }

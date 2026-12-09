@@ -625,7 +625,7 @@ describe("config — dual-mode package layout", () => {
 })
 
 // ============================================================================
-// Flexibility Phase 2 — the remaining enforcement-surface options (+10; 26 total):
+// Flexibility Phase 2 — the remaining enforcement-surface options (+10; 20 total):
 // gates.mcpRequirements / gates.readTargets / gates.memoryMandatePattern /
 // structure.blocks / structure.subagentProfile / structure.stitchProfile /
 // structure.stitchPromptTools / structure.stitchMinPrompt / paths.memoryIndex /

@@ -14,13 +14,13 @@ import { resolveOptions } from "./config.ts"
 // OpenCode V2 enforcement plugin — wave3-a2 + gate extensions 1-5 (owner decisions).
 // Deterministic enforcement of owner dispatch policy; the model cannot forget these.
 //
-// Flexibility Phase 1 (owner-approved, 2026-11-07): 11 enforcement knobs are resolved
+// Flexibility Phase 1 (owner-approved, 2026-11-07): 10 enforcement knobs are resolved
 // per-setup from ctx.options via src/config.ts (hybrid failure semantics: an invalid
 // option fails THAT guard closed with a CONFIG-ERROR deny naming the option path;
 // invalid caps mean effective cap 1; empty skill lists are valid + warned; unknown keys
 // are warn + ignore; `null` caps turn the guard off). Flexibility Phase 2
 // (owner-approved, 2026-11-07) wires the remaining enforcement-surface options (+10;
-// 26 total): gates.mcpRequirements / gates.readTargets / gates.memoryMandatePattern,
+// 20 total): gates.mcpRequirements / gates.readTargets / gates.memoryMandatePattern,
 // structure.blocks (invalid regex ⇒ that structure guard fails closed with a
 // CONFIG-ERROR naming the path) / structure.subagentProfile / structure.stitchProfile
 // (cross-validated against blocks) / structure.stitchPromptTools / structure.stitchMinPrompt,
