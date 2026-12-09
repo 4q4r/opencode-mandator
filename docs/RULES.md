@@ -253,7 +253,7 @@ defaults, and error handling (`src/config.ts` → `resolveOptions`).
 2026-11-07 — supersedes the Phase 0-3 zero-change premise):** empty/absent options are
 VALID and make the plugin completely INERT — no gates, no denies, no primer injection,
 no description hint, no config problems. Enforcement exists ONLY via explicit
-configuration. The canonical owner setup (the pre-flip defaults verbatim: all 36 option
+configuration. The canonical owner setup (the pre-flip defaults verbatim: all 34 option
 values including the message templates, the COMPLIANCE_WARNING trailer, and the PRIMER
 text) lives in [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
@@ -308,7 +308,7 @@ back to the hardcoded generic line (§3).
   untouched), prints the ready-to-paste global-config snippet with the double-load
   warning, and points at `scripts/probe-options.sh` for the end-to-end options probe.
 
-### 6.2 Option table (36 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (34 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's

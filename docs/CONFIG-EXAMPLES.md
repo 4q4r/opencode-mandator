@@ -88,7 +88,7 @@ Notes:
 - `primer.mode: "default"` + a configured `primer.text` is effective post-flip: the
   default mode injects the configured text (there is no shipped primer anymore).
 - Every unspecified key would stay at its built-in default — which is OFF; that is
-  why the canonical setup spells out all 36 values.
+  why the canonical setup spells out all 34 values.
 - Invalid entries degrade per [`RULES.md` §6.3](RULES.md): enforcement options fail
   that guard closed with a CONFIG-ERROR where the guard is reachable; every problem
   (enforcement pools included) surfaces via the config-problems system part.
