@@ -42,7 +42,7 @@ const ENFORCEMENT_SNAPSHOT = deepFreeze({
     problems: [],
   },
   gates: {
-    tools: ["edit", "write", "shell", "bash", "apply_patch", "subagent", "webfetch", "websearch", "execute"],
+    tools: ["edit", "write", "patch", "shell", "bash", "apply_patch", "subagent", "webfetch", "websearch", "execute"],
     exaSubstring: "exa",
     mcpRequirements: [
       { prefix: "context7", skill: "context7-mcp" },

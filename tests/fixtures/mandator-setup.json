@@ -25,6 +25,7 @@
     "tools": [
       "edit",
       "write",
+      "patch",
       "shell",
       "bash",
       "apply_patch",

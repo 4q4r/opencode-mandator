@@ -265,6 +265,26 @@ describe("dispatch-policy — port of the wave3-a2 probe suite (gate extensions 
     expect(msg!).toContain("read of ~/.config/opencode/MEMORY.md")
   })
 
+  // --- patch gated (native file-edit tool, PR fix/gate-patch): zero-state deny from the
+  // BASE skill/memory gate, then the SAME session passes after real compliance events —
+  // regression cover that the exact-match set (gates.tools) keeps covering patch ---
+  test("patch DENIED at zero state by the base gate; passes after compliance", async () => {
+    const SP = "sess-patch-gate" // fresh session — zero state
+    const msg = await denyMsg({ tool: "patch", sessionID: SP, input: {} })
+    expect(msg).not.toBeNull()
+    expect(msg!).toContain('skill "brainstorming"') // the base skill/memory gate, not another deny
+    expect(msg!).toContain('skill "context7-mcp"')
+    expect(msg!).toContain("read of ~/.config/opencode/MEMORY.md")
+    expect(msg!).toContain("COMPLIANCE WARNING")
+    // same session, full base compliance → patch passes
+    loadSkill(SP, "brainstorming")
+    loadSkill(SP, "grilling")
+    loadSkill(SP, "build-with-exa")
+    loadSkill(SP, "context7-mcp")
+    loadRead(SP, "~/.config/opencode/MEMORY.md")
+    expect(await denyMsg({ tool: "patch", sessionID: SP, input: {} })).toBeNull()
+  })
+
   // --- kill switch ---
   test("kill switch disables everything", async () => {
     process.env.OPENCODE_ENFORCE_OFF = "1"

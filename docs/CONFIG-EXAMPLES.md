@@ -22,7 +22,7 @@ verbatim, machine-readable copy lives in
 single source to paste into `opencode.json`; the JSON snippet below shows the same
 content with the long strings elided for readability). It re-creates the full
 pre-flip enforcement: the 4-skill + 3-orchestrator-skill gate with memory-read
-prerequisites, the nine gated tools, the exa substring rule, the MCP→skill prefix
+prerequisites, the ten gated tools, the exa substring rule, the MCP→skill prefix
 table, the five-block structure gate (fresh + Stitch), the memory-mandate keyword,
 both circuit breakers with the `[chain-cap-override]` escape, the memory-overwrite
 guard, the full deny-wording set with the COMPLIANCE WARNING trailer, and the
@@ -46,7 +46,7 @@ guard, the full deny-wording set with the COMPLIANCE WARNING trailer, and the
           "orchestrator": ["subagent-driven-development", "dispatching-parallel-agents", "prompt-engineering-patterns"]
         },
         "gates": {
-          "tools": ["edit", "write", "shell", "bash", "apply_patch", "subagent", "webfetch", "websearch", "execute"],
+          "tools": ["edit", "write", "patch", "shell", "bash", "apply_patch", "subagent", "webfetch", "websearch", "execute"],
           "exaSubstring": "exa",
           "mcpRequirements": [
             { "prefix": "context7", "skill": "context7-mcp" },
