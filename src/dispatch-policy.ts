@@ -42,7 +42,7 @@ import { resolveOptions } from "./config.ts"
 //      prevention, layered on top of the interception above).
 //   4. Skill gate (ext 1-2 + 7.1): gated tool calls are DENIED until the session invoked
 //      `skill` for brainstorming, grilling, build-with-exa, context7-mcp. Gated set:
-//      edit, write, shell(+bash, apply_patch legacy), subagent, webfetch, websearch,
+//      edit, write, patch, shell(+bash, apply_patch legacy), subagent, webfetch, websearch,
 //      execute (Code Mode — can compose tools.exa.* internally), MCP tools matching
 //      /exa/, plus MCP tools with a skill requirement (layer 13 prefixes).
 //   5. Memory-read prerequisite + orchestrator preflight (ext 3): every gated call

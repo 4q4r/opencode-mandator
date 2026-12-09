@@ -21,7 +21,7 @@ read-only sqlite).
 
 | :-- | Tool name(s) | Status on this install |
 | :-- | :-- | :-- |
-| File edits | `edit`, `write` | live |
+| File edits | `edit`, `write`, `patch` | live (patch: ~4k calls in the session DB; gated since 2026-12-09 — `apply_patch` stays a defensive alias, see the Shell row) |
 | Shell | `shell` (live bash-class), `bash`, `apply_patch` (legacy, defensive) | `shell` 52k+ calls; legacy kept on purpose |
 | Dispatch | `subagent` | live (legacy `task` retired 2026-09-16, deliberately unguarded) |
 | Web | `webfetch`, `websearch` | live |
@@ -321,7 +321,7 @@ behavior tables describe. Any of them can be overridden per install.
 | 4 | `dispatch.requireAgent` | `boolean` | `true` | `false` disables the agent-missing deny (the general ban is independent) |
 | 5 | `skills.mandatory` | `string[]` | 4 skills (brainstorming, grilling, build-with-exa, context7-mcp) | The base gate's required skill list; `[]` = valid, base gate inert **for skills** (the read prerequisite is a `readTargets` concern, row 12) |
 | 6 | `skills.orchestrator` | `string[]` | 3 skills (subagent-driven-development, dispatching-parallel-agents, prompt-engineering-patterns) | Extra skills required on the dispatch path only; `[]` = valid, orchestrator skills waived (the non-memory reads stay — same row-12 note) |
-| 7 | `gates.tools` | `string[]` | 9 names (edit, write, shell, bash, apply_patch, subagent, webfetch, websearch, execute) | The exact-match gated set (authoritative); `[]` removes exact-match entries — the exa substring rule and MCP skill-requirement prefixes still gate (rows 8, 9) |
+| 7 | `gates.tools` | `string[]` | 10 names (edit, write, patch, shell, bash, apply_patch, subagent, webfetch, websearch, execute) | The exact-match gated set (authoritative); `[]` removes exact-match entries — the exa substring rule and MCP skill-requirement prefixes still gate (rows 8, 9) |
 | 8 | `gates.exaSubstring` | `string \| null` | `"exa"` | Generalizes `tool.includes(<value>)`; `""` (the built-in default) or `null` removes the substring rule (explicit MCP prefixes only) |
 | 9 | `gates.mcpRequirements` | `Array<{prefix, skill}>` | 2 entries (`context7`→context7-mcp, `adb_mcp`→adb-mcp) | The ext-7.1 MCP→skill prefix table; every prefix also extends the gated set; `[]` = valid, the MCP→skill gate is inert. Per-skill usage hints stay keyed by skillId (`messages.mcpSkillHints`) — an unknown skill gets the generic hint |
 | 10 | `gates.readTargets` | `Array<{key, suffix}>` | 3 entries (memory → `.config/opencode/MEMORY.md`; workflow → `…/topics/workflow.md`; workflow-git-pr → `…/topics/workflow-git-pr.md`) | Which `read` calls count as compliance (suffix match after `~`-expansion, absolute and `~/` forms both kept) and what the gates demand: the **`memory` key** is the base-gate read, every **other key** is demanded on the dispatch path; `[]` = valid, the read prerequisite is inert |
