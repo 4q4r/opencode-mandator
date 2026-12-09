@@ -1,30 +1,37 @@
 #!/usr/bin/env bash
 # opencode-mandator — atomic installer for the dispatch-policy enforcement plugin.
 #
-# ATOMICITY CONTRACT (load-bearing):
-#   OpenCode hot-reloads plugin files on every change. A broken interim file at the
-#   live path fail-closes EVERY gated tool call, with no in-session recovery (the
-#   documented unlock is `rm ~/.config/opencode/plugin/dispatch-policy.ts`).
-#   Therefore this script NEVER edits the live file in place: it materializes the
-#   new content under a temp name in the SAME directory and installs it with a
-#   single `mv -Tf` — one rename(2), no window where the live path is broken.
+# ATOMICITY CONTRACT (load-bearing, file mode):
+#   In FILE mode OpenCode hot-reloads the live plugin file on change (observed on
+#   copy installs). A broken interim file at the live path fail-closes EVERY gated
+#   tool call, with no in-session recovery (the documented unlock is
+#   `rm ~/.config/opencode/plugin/dispatch-policy.ts`). Therefore this script NEVER
+#   edits the live file in place: it materializes the new content under a temp name
+#   in the SAME directory and installs it with a single `mv -Tf` — one rename(2),
+#   no window where the live path is broken. (In PACKAGE mode a module edit
+#   re-imports live with the Maps cleared — see the reload matrix in the --package
+#   output below; the atomicity contract still protects fresh processes.)
 #
 # MODES:
 #   default    symlink the repo's src/dispatch-policy.ts into the plugin dir
 #              (single source of truth; the repo copy is the live plugin). The
-#              loader is probed with `opencode plugin list` right after install;
-#              if it does not admit the symlink, the script falls back to an
-#              atomic copy automatically.
+#              loader is probed with `opencode plugin list` right after install
+#              (registration evidence, NOT activation proof — prove enforcement
+#              with a gated-call deny); if it does not admit the symlink, the
+#              script falls back to an atomic copy automatically.
 #   --copy     skip the symlink attempt, install a byte-copy.
-#   --package  do NOT touch the live install; verify the package-directory layout
-#              (plugin-package/) loads via `opencode plugin list` from a temp
-#              project dir whose project config carries the object-form entry,
-#              then print the ready-to-paste global-config snippet for enabling
-#              CONFIGURABLE installs (options live in opencode.json; the
-#              file-symlink mode can never carry them). One mode at a time:
-#              file symlink AND plugins-array entry together may double-load the
-#              plugin (PRIMER injected twice — observed live 2026-11-07).
-#   verify     report installed mode + byte-parity + loader registration.
+#   --package  do NOT touch the live install; verify the package entry IMPORTS
+#              cleanly (bun import of plugin-package/index.ts, asserting it
+#              re-exports `default` + `setup`) — import/registration-class
+#              evidence, NOT activation proof (activation is proven by a
+#              gated-call deny via scripts/probe-options.sh) — then print the
+#              ready-to-paste global-config snippet for enabling CONFIGURABLE
+#              installs (options live in opencode.json; the file-symlink mode
+#              can never carry them). One mode at a time: the file symlink AND
+#              a plugins-array entry together may double-load the plugin (PRIMER
+#              injected twice — observed live 2026-11-07).
+#   verify     report installed mode + byte-parity + loader registration
+#              (registration evidence, NOT activation proof).
 #   uninstall  remove the live plugin file (gate disarms — documented unlock).
 #
 # Usage: ./install.sh [--copy | --package | verify | uninstall]
@@ -39,7 +46,9 @@ OPENCODE_BIN="${OPENCODE_BIN:-opencode}"
 die() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo "[opencode-mandator] $*"; }
 
-# Loader probe: does a fresh opencode process see (and load) the plugin?
+# Loader probe: does a fresh opencode process REGISTER the plugin?
+# (`opencode plugin list` is registration evidence, not activation proof —
+# prove enforcement with a gated-call deny.)
 # Retried: a probe run immediately after the atomic mv can race the CLI's own
 # startup/plugin scan (observed live 2026-10-14: both probes failed yet the very
 # next `opencode plugin list` registered the plugin). 3 attempts, 2s apart.
@@ -162,7 +171,8 @@ cmd_package() {
 
 Ready-to-paste global config (one mode at a time — see the warning below):
 
-  // ~/.config/opencode/opencode.jsonc  (apply = opencode service restart)
+  // ~/.config/opencode/opencode.jsonc  (config-only changes are picked up live;
+  //                                     opencode service restart = deterministic apply)
   {
     "plugins": [
       { "package": "$pkgdir", "options": { /* see docs/RULES.md §6 */ } }
@@ -176,7 +186,15 @@ symlink AND add the array entry in the SAME step, then 'opencode service restart
 and verify primer-once. Default install mode (file symlink) is unchanged by this
 command; options can only ride on the object form above.
 
-End-to-end options verification (fresh process, live fail-closed check):
+Reload/restart semantics (v2.3.2, live-probed — scripts/probe-reload.sh):
+  - config-only option change ....... picked up live; compliance Maps survive
+  - plugin module edit (watched) .... live re-import; Maps CLEARED (re-gate)
+  - package entry remove/re-add ..... cached module re-registration; Maps survive
+                                       (a NEW module version needs a restart)
+  - unwatched dependency ............ not picked up live — restart required
+  - opencode service restart ........ fresh module + empty Maps (catch-all)
+
+End-to-end options verification (fresh standalone process, hermetic fixture):
   scripts/probe-options.sh
 EOF
 }

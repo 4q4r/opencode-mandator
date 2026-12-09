@@ -2,7 +2,35 @@
 
 The exact behavior of the `dispatch-policy` plugin, extracted from `src/dispatch-policy.ts`
 (the single source of truth; this document describes it, never replaces it).
-Verified against OpenCode v2.0.27. English only, tables aligned `| :-- |`.
+English only, tables aligned `| :-- |`.
+
+## 0. Runtime evidence and the canonical policy source
+
+Runtime verification evidence:
+
+| :-- | Runtime | Version | Evidence |
+| :-- | :-- | :-- | :-- |
+| Supported floor | `opencode` binary | **v2.3.0+** | the minimum version this plugin supports |
+| Target evidence | PATH binary (probes) | **v2.3.2** | live probes 2026-12-09, PR #21 (`scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, `scripts/probe-reload.sh`) |
+| Live service (reference machine) | managed service | **2.64.0** | recorded separately — NOT a plugin requirement |
+| Superseded | — | v2.0.27 (2026-10-14 session-DB inspection) | historical; every claim anchored to it was re-verified on v2.3.2 or retired |
+
+Official-docs anchors (v2.3.x, opencode.ai/docs/plugins + docs/mcp-servers, verified
+2026-12-09 via Context7 and Exa): watched-config changes reload automatically; unwatched
+local dependencies may still require a restart; the flat MCP tool name is
+`<server>_<tool>` with letters/numbers/`_`/`-` KEPT (other characters → `_`).
+
+Storage note for DB-reading scripts/docs: v2 sessions store tool parts in
+`session_message` + `session_part` — join `session_part`; the legacy v1 `part` table is
+dead for v2-native sessions, never read it.
+
+**Canonical policy source (P0-9).** The canonical VALUES live in
+[`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json); the
+normative RULES live in this file. `README.md` and `docs/BRIEFS.md` derive from and
+reference these two — they must not carry their own policy text. There is no second
+policy text. The P1 monolith (gate card + profiles) will be assembled from this same
+canonical source; "one file hash" over the policy text is a **P1 outcome**, not a P0
+one.
 
 > **Opt-in enforcement (owner decision 2026-11-07).** The built-in defaults are EMPTY:
 > with no plugin options the plugin is completely INERT — no gates, no denies, no primer
@@ -16,8 +44,9 @@ A tool call whose name is in the gated set is **DENIED** until the calling sessi
 meets the prerequisites below. The gated set exists only where configured
 (`gates.tools` + non-empty `gates.exaSubstring` + `gates.mcpRequirements` prefixes —
 §6.2); an unconfigured plugin gates nothing. The names below are the canonical owner
-setup's gated set, verified against the live v2.0.27 session DB (stored dispatches,
-read-only sqlite).
+setup's gated set, verified against stored dispatches in the session DB (read-only
+sqlite; originally inspected on v2.0.27 2026-10-14, tool-part names re-observed live
+on v2.3.2 by the PR-3/PR #21 probes — via `session_part`, not legacy `part`).
 
 | :-- | Tool name(s) | Status on this install |
 | :-- | :-- | :-- |
@@ -27,7 +56,7 @@ read-only sqlite).
 | Web | `webfetch`, `websearch` | live |
 | Code Mode | `execute` | live; gates the `tools.exa.*` composition bypass surface |
 | MCP exa | any tool name containing the substring `exa` (e.g. `exa_web_search_exa`) | live |
-| MCP skill-requirement (ext 7.1) | any tool name starting with `context7` or `adb_mcp` (flat `<server>_<tool>` MCP convention) | live names: `context7_resolve_library_id`, `context7_query_docs`; `adb_mcp_*` (server `adb-mcp`) |
+| MCP skill-requirement (ext 7.1) | any tool name starting with `context7` or `adb_mcp` (the CONFIGURED prefixes — flat `<server>_<tool>` MCP convention) | live names: `context7_resolve_library_id`, `context7_query_docs`; the `adb-mcp` server yields `adb-mcp_<tool>` (hyphen KEPT — v2.3.2 live probe, PR #21: flat names keep letters/numbers/`_`/`-`), so the canonical `adb_mcp` prefix does NOT match that server (alias = deferred config-only follow-up, D-I6) |
 
 Whitelisted **by construction** (never gated, they are the compliance paths):
 `skill`, `read`, `grep`, `glob`, `todo*`, `question`, `read_mcp_resource`,
@@ -50,7 +79,7 @@ row below is active only while its option makes the guard meaningful (§6.1 tabl
 | 7 | `subagent` with `agent` missing/empty | Never allowed, any state (actionable deny; `agent: "general"` still gets the row-3 ban message) |
 | 8 | `subagent` fresh dispatch identical to an earlier one in the same session (same agent + prompt), count reaching 4 | Never allowed from the 4th identical fresh dispatch — 3 identical executions pass; per-session counter (djb2), continuations exempt — see "ext 6 wave" below |
 | 9 | `subagent` continuation of the same child session within one parent session, count passing 6 | Never allowed from the 7th continuation of the same child — 6 pass (increment-then-check on continuations that reach the check; denials by earlier gates never increment — cap denials and overrides do); a continuation prompt carrying `[chain-cap-override] <reason>` may pass beyond the cap — see "ext 6 wave" below |
-| 10 | Gated MCP tool starting with a skill-requirement prefix — `context7*` / `adb_mcp*` (ext 7.1, prefix match on the flat `<server>_<tool>` name) | `skill` for the mapped skill: `context7*` → **context7-mcp**, `adb_mcp*` → **adb-mcp**. Honest inertness note: the `context7` entry cannot fire while context7-mcp is mandatory (row 1 gates every gated call on it first) — kept in the table for message specificity + future-proofing if the mandatory set ever changes; the live enforcement of this row is the `adb_mcp` entry. Deliberately no mappings for zai-mcp-server / cloakbrowser / stitch / ssh-any / circumvention-corpus — no related skills exist (docs/BACKLOG.md) |
+| 10 | Gated MCP tool starting with a skill-requirement prefix — `context7*` / `adb_mcp*` (ext 7.1, prefix match on the flat `<server>_<tool>` name; these are the CONFIGURED prefix entries) | `skill` for the mapped skill: `context7*` → **context7-mcp**, `adb_mcp*` → **adb-mcp**. Honest note (v2.3.2 live probe, PR #21): this row's live enforcement is currently VACUOUS — the `context7` entry cannot fire while context7-mcp is mandatory (row 1 gates every gated call on it first; kept for message specificity + future-proofing if the mandatory set ever changes), and the canonical `adb_mcp` prefix does NOT match the `adb-mcp` server's real flat names (`adb-mcp_<tool>`, hyphen kept) — adding the `adb-mcp` alias is a deliberately deferred config-only follow-up (D-I6). Deliberately no mappings for zai-mcp-server / cloakbrowser / stitch / ssh-any / circumvention-corpus — no related skills exist (docs/BACKLOG.md) |
 
 Rationale (owner decision 2026-10-24): **prompt-engineering-patterns** is mandated on the
 dispatch path because dispatch briefs (subagent prompts) and agent-MCP prompts are prompts —
@@ -96,7 +125,9 @@ Recording rules (what counts as compliance):
 - A `read` counts when its `path` resolves (after `~`-expansion) to a tracked target
   (suffix match); absolute and `~/` forms both accepted (both occur in real traffic).
 - State is **per-session** (`Map<sessionID, …>`): a second session stays fully gated.
-- State clears on server restart **and** on every plugin hot-reload (fail-closed by design).
+- State clears on server restart **and** on a plugin module re-import (a watched-source
+  edit hot-reloads = re-imports the module, clearing state). A config-only option
+  change is picked up live and does **NOT** clear state (v2.3.2 reload probe, §6.1).
 
 ### ext 6 wave (owner decisions 2026-10-25; spec source: the ext-6 analyst report, 2026-10-25)
 
@@ -138,8 +169,8 @@ dispatch (`sessionID` absent) identical to an earlier one **in the same session*
 denied when the per-session count reaches **4**: increment-then-check, so 3 identical
 executions pass and the 4th is denied (a legitimate reviewer panel of 3 still fits; a 4th
 identical resend is a runaway loop). The counter is a `Map<parentSessionID, Map<hash, count>>`
-at module scope beside the gate Maps — same fail-closed restart/hot-reload semantics by
-construction. Continuations are fully exempt (they are governed by the ext-6.3
+at module scope beside the gate Maps — same fail-closed restart/module-re-import
+semantics by construction (config-only option changes keep the Maps; see §6.1). Continuations are fully exempt (they are governed by the ext-6.3
 depth cap, below). The check runs LAST on the fresh path, after the structure and memory-mandate
 checks: compliance-teaching denies keep precedence, so a loop of malformed briefs keeps
 receiving the structure deny — the correct lesson. Deltas vs the analyst sketch, deliberate
@@ -152,7 +183,8 @@ owner.
 **Continuation-chain cap (6.3, wave 3 — Variant A, owner approved 2026-10-25).** A
 continuation (`sessionID` present) of a child session is counted per (parent session, child
 session) pair — `Map<parentSessionID, Map<childSessionID, count>>` at module scope beside
-the other Maps, same fail-closed restart/hot-reload semantics. Increment-then-check on every
+the other Maps, same fail-closed restart/module-re-import semantics (config-only
+option changes keep the Maps; see §6.1). Increment-then-check on every
 continuation that reaches the check: 6 continuations of one child pass, the 7th is denied
 with the live count. **Variant A escape:** the denial is lifted for that one dispatch iff
 the prompt carries `[chain-cap-override]` followed by a non-empty reason — regex
@@ -234,13 +266,24 @@ problem (§6.3).
 
 - **Kill switch**: `OPENCODE_ENFORCE_OFF=1` disables all behavior — but it is read
   from the **server process env at hook-call time**, so setting it only affects
-  future server starts. The immediate off-switch is deleting the plugin file
-  (hot-reload unloads it).
+  future server starts. The immediate off-switch is removing the plugins ENTRY
+  (package mode — the plugin unloads live; v2.3.2 probe, §6.1). In file mode,
+  deleting the live FILE unloads it live on copy installs (observed); the
+  file-symlink reload was not re-probed on v2.3.2 and is treated as case 4 — in
+  symlink mode run `./install.sh uninstall` and `opencode service restart`.
 - **Fail-closed**: a broken hook build denies every gated call (observed live;
   in-session recovery is impossible — all writers are gated). Recovery:
-  `rm ~/.config/opencode/plugin/dispatch-policy.ts`, then reinstall from the repo.
-- **Atomic install only**: never multi-edit the live file (interim states get
-  hot-reloaded). `install.sh` enforces single `mv` installs by construction.
+  `rm ~/.config/opencode/plugin/dispatch-policy.ts`, then reinstall from the repo
+  (file mode), or remove the plugins entry and run `opencode service restart`
+  (package mode).
+- **Atomic install only (file mode)**: never multi-edit the live file (interim states
+  get hot-reloaded). `install.sh` enforces single `mv` installs by construction.
+- **State lifetime — what survives what** (v2.3.2 reload probe, PR #21; normative
+  matrix in §6.1): a config-only option change is picked up live and the per-session
+  compliance Maps **survive**; a module edit re-imports the module live and the Maps
+  are **cleared** (all sessions re-gate); a package-entry remove/re-add re-registers
+  from the **cached module** (Maps survive; a new module version still requires a
+  restart); a server restart yields a **fresh module + empty Maps** (the baseline).
 
 ## 6. Configuration (opt-in enforcement — Flexibility Phases 1-3 + the flip)
 
@@ -284,7 +327,7 @@ CONFIG-ERROR denies remain hardcoded (they report the config itself — never
 configurable). A firing guard whose deny template is `""` still DENIES: the text falls
 back to the hardcoded generic line (§3).
 
-### 6.1 Loading modes, precedence, restart rule
+### 6.1 Loading modes, precedence, reload/restart matrix
 
 | :-- | Mode | Options | Notes |
 | :-- | :-- | :-- | :-- |
@@ -292,29 +335,53 @@ back to the hardcoded generic line (§3).
 | Package mode (the configurable path) | object form: `{ "package": "<repo>/plugin-package", "options": { … } }` | yes | `plugin-package/` is a directory with `package.json` (`name: "dispatch-policy"`) re-exporting the plugin; configured local package paths must be directories — a single file path is skipped by the loader |
 
 - **One mode at a time**: the symlink file AND a `plugins`-array entry for the same
-  plugin are BOTH loaded when they coexist (observed live 2026-11-07 via
-  `opencode plugin list`: two registration rows for the same id) — PRIMER injected
-  twice, hooks duplicated. Switching = remove one AND add the other in the same step,
-  then restart and verify primer-once.
+  plugin are BOTH loaded when they coexist (observed live 2026-11-07: two
+  `opencode plugin list` registration rows AND the PRIMER injected twice — the
+  behavioral double-injection is the activation evidence, the list rows only the
+  registration corroboration) — hooks duplicated. Switching = remove one AND add
+  the other in the same step, then restart and verify primer-once.
 - **Precedence (v1)**: configure the plugin exactly once, in the **global**
   `~/.config/opencode/opencode.json(c)`. Per-project options are out of scope for v1
   (undocumented global/project merge semantics; owner ruling 6).
-- **Restart rule**: applying any option change = plugin reload = per-session
-  compliance state cleared (all sessions re-gate; fail-closed by design). Live apply =
-  `opencode service restart` (reload does not replace the ES module — verified
-  2026-10-25). Operator rule: edit config → restart.
-- **Recovery ladder**: bad config ⇒ fix `opencode.json` + restart; hard brick ⇒
+- **Reload/restart matrix (v2.3.2 live probe, PR #21 — `scripts/probe-reload.sh`)**:
+
+  | Case | What changed | Effect on a RUNNING server (no restart) | Per-session Maps |
+  | :-- | :-- | :-- | :-- |
+  | 1 | config-only option change | picked up live (new value in subsequent request system messages; fresh sessions still gated) | survive |
+  | 2 | watched source (module edit) | live module re-import | cleared — all sessions re-gate (fail-closed) |
+  | 3 | package entry remove → window → re-add | fully unloaded during the window; re-add re-registers from the cached module (options live) | survive (a new module version needs a restart) |
+  | 4 | unwatched dependency | not picked up live | restart required = fresh module + empty Maps (baseline) |
+
+  Official docs (v2.3.x): "Changes under watched config directories reload
+  automatically. … Changes to unwatched local dependencies may still require
+  restarting OpenCode." `opencode service restart` is the deterministic catch-all
+  (fresh module, empty Maps, all sessions re-gate). Operator rule: edit config →
+  live for option changes; restart when the module must be replaced or the apply
+  must be deterministic.
+- **Recovery ladder (fail-closed, kept)**: bad config ⇒ fix `opencode.json` (case 1
+  — picked up live; restart to make the apply deterministic); hard brick ⇒
   `OPENCODE_ENFORCE_OFF=1` + restart; last resort ⇒ remove the plugin entry/file +
   restart.
-- `install.sh --package` verifies the package entry imports (bun, live install
-  untouched), prints the ready-to-paste global-config snippet with the double-load
-  warning, and points at `scripts/probe-options.sh` for the end-to-end options probe.
+- `install.sh --package` verifies the package entry imports (bun; the check imports
+  `plugin-package/index.ts` and asserts it re-exports `default` + `setup` —
+  import/registration-class evidence, NOT activation proof), prints the
+  ready-to-paste global-config snippet with the double-load warning, and points at
+  `scripts/probe-options.sh` for the end-to-end options probe (activation-class
+  evidence). Live install untouched.
 
 ### 6.2 Option table (34 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
 behavior tables describe. Any of them can be overridden per install.
+
+Count truth: the CURRENT authoritative count is **34 options in 8 groups** — owned by
+the fixture and asserted by `tests/setup-parity.test.ts` (8 groups / 34 option values).
+The table's ordinals run 1–36 with two known holes (rows 3 and 24 — a pre-existing
+cosmetic issue, PR-2b parked); the numbering is NOT a claim of 36 options. Plan
+**targets** (explicitly not current state): P0 final **36 options in 8 groups** (PR-6
+adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
+**51 in 11**. The historical 36-options-in-7-groups figure is superseded.
 
 | :-- | Option | Type | Canonical value (fixture) | Effect when overridden |
 | :-- | :-- | :-- | :-- | :-- |
@@ -351,7 +418,7 @@ behavior tables describe. Any of them can be overridden per install.
 | 33 | `messages.mcpSkillHints` | `Record<skill, string>` | 2 entries (context7-mcp, adb-mcp) | Per-skill usage hints substituted into `{hint}`; ANY skill keys are valid (future skills); a missing key → the hardcoded generic `load it before driving this server` |
 | 34 | `messages.descriptionHint` | `string` (template, no `{var}`) | the policy hint verbatim | The one-line hint appended to the first dispatch tool's description at selection time |
 | 35 | `primer.mode` | `"default" \| "replace" \| "append"` | `"default"` | `default` → the configured `primer.text` when present, else nothing (the opt-in flip: there is no shipped primer to pin — a bare `primer.text` IS effective); `replace` → `primer.text` verbatim (explicit form, identical outcome); `append` → built-in default + `"\n\n"` + `primer.text` (the built-in default is `""`, so append resolves to just the text) |
-| 36 | `primer.text` | `string` | the PRIMER v2 text (canonical setup) | The injected primer content; `""` (the built-in default) = nothing injected. Recommended vehicle for big text: OpenCode's native `{file:~/.config/opencode/primer.txt}` variable substitution — keeps JSON readable and the text diffable |
+| 36 | `primer.text` | `string` | the PRIMER v2 text (canonical setup) | The injected primer content; `""` (the built-in default) = nothing injected. Candidate vehicle for big text: OpenCode's native `{file:~/.config/opencode/primer.txt}` variable substitution — `[UNKNOWN]`: not probed on v2.3.2, no worked example claimed until it is |
 
 ### 6.3 Validation and failure semantics (owner rulings 2026-11-07 — hybrid)
 
@@ -425,7 +492,8 @@ behavior tables describe. Any of them can be overridden per install.
 ### 6.4 Minimal config example
 
 ```jsonc
-// ~/.config/opencode/opencode.jsonc (global config; apply = opencode service restart)
+// ~/.config/opencode/opencode.jsonc (global config; config-only changes are picked
+// up live — opencode service restart is the deterministic apply)
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [

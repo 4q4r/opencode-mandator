@@ -9,8 +9,10 @@
 // Configured local package paths MUST be directories (a single file path is skipped by
 // the v2 loader) — that is why this directory exists beside the file-discovery symlink
 // install. Default install mode is UNCHANGED (file symlink via install.sh).
-// One mode at a time: the symlink file AND a plugins-array entry for the same plugin id
-// may double-load the plugin (PRIMER injected twice) until the runtime's dedupe behavior
-// is probed (design §D.1/D.4) — switching modes = remove one AND add the other in the
-// same step, then `opencode service restart`.
+// One mode at a time: coexisting file-discovery and plugins-array entries for the
+// same plugin id were observed DOUBLE-LOADING it live (2026-11-07: PRIMER injected
+// twice, hooks duplicated) — switching modes = remove one AND add the other in the
+// same step, then `opencode service restart` (the restart also guarantees the fresh
+// module: a re-added entry re-uses the cached module otherwise — v2.3.2 reload probe,
+// scripts/probe-reload.sh case 3).
 export { default, _testStat, _djb2 } from "../src/dispatch-policy.ts"

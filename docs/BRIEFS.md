@@ -1,6 +1,8 @@
 # BRIEFS.md — the dispatch-brief specification
 
-Normative dispatch-brief specification. The PRIMER (src/dispatch-policy.ts) mandates it; the plugin enforces the checkable subset.
+Normative dispatch-brief specification. The PRIMER (canonical text:
+`tests/fixtures/mandator-setup.json` → `primer.text`; normative rules:
+[`docs/RULES.md`](RULES.md) §4) mandates it; the plugin enforces the checkable subset.
 
 Normative ("must"). Scope: every `subagent` dispatch prompt the orchestrator writes.
 The plugin (dispatch-policy) enforces the checkable subset: five labeled blocks + the
@@ -17,11 +19,26 @@ what is missing — comply and re-run; the controller audits and rejects unverif
 reports (run `git status` / `git log` personally); the subagent escalates
 `NEEDS_CONTEXT` or `BLOCKED` (named blocker) instead of guessing.
 
+**Dispatch runtime facts (v2.3.2 evidence, PR #21 probes):** subagent dispatches run
+in the background by platform default — a brief carries no background flag (the
+plugin's old background guard is retired; the option is dead). A background handle
+is not a passing gate: the completion evidence for a dispatched subagent is its
+**terminal notification / exit result**, never the act of dispatching. Long-running
+commands inside a task run **blocking, in the same turn** (see the Constraints block).
+
+**Copy-paste template:** the single brief template (five strict English line-start
+headers — `Role:` / `Task:` / `Context:` / `Constraints:` / `Output format:`, an
+optional `Memory:` block, the leaf line) is published with P0-7 and will be the one
+copy-paste source shared with the PRIMER Appendix I. This document defines the
+blocks; it does not duplicate the template.
+
 ## 2. Per-block specification
 
-The five block names are fixed (deny messages name them); header or inline labels
-both pass. Every block is written for a cold reader — Anthropic's test: "If they'd
-be confused, Claude will be too" [S2].
+The five block names are fixed and ENGLISH — Role / Task / Context / Constraints /
+Output format; Russian header translations are not part of the contract. (The current
+gate additionally tolerates header and inline label forms — P0-7/PR-5 tightens this to
+strict line-start headers when the template lands.) Every block is written for a cold
+reader — Anthropic's test: "If they'd be confused, Claude will be too" [S2].
 
 **Role** — the competence frame [S2].
 Must: specialist identity + single duty, one sentence, consistent with the agent
@@ -68,8 +85,11 @@ All three, near the top of Constraints:
 - **Memory mandate (verbatim):** "Read global memory: ~/.config/opencode/MEMORY.md +
   memory/topics/* + memory/projects/* — all files, complete — and list what you
   read in your report." Satisfies ext-6.1 on first attempt.
-- **Skill mandate (verbatim):** "Skills: invoke brainstorming + build-with-exa +
-  grilling + ≥2 more relevant to this task; list them in the report."
+- **Skill mandate (verbatim):** "Skills: invoke brainstorming + grilling +
+  build-with-exa + context7-mcp + ≥2 more relevant to this task; list them in the
+  report." The four named skills mirror the canonical `skills.mandatory` list in
+  `tests/fixtures/mandator-setup.json` — keep the brief's mandate in sync with that
+  list (the single policy source, P0-9).
 - **Report contract:** report path, statuses `DONE / DONE_WITH_CONCERNS /
   NEEDS_CONTEXT / BLOCKED`, evidence rule (Output block). Adapt statuses per genre
   (a reviewer returns a verdict).
@@ -131,9 +151,9 @@ Constraints: Touch ONLY internal/hh/client.go and internal/hh/client_test.go. Ru
 tests blocking — no background processes. Do not dispatch subagents; do not write
 memory files — send facts to the controller. Scratch in /tmp/hhauto-scratch-T80.
 Read global memory: ~/.config/opencode/MEMORY.md + memory/topics/* +
-memory/projects/* — list what you read. Skills: brainstorming + build-with-exa +
-grilling + ≥2 relevant — list them. Missing input → NEEDS_CONTEXT; genuinely stuck
-→ BLOCKED with the named blocker.
+memory/projects/* — list what you read. Skills: brainstorming + grilling +
+build-with-exa + context7-mcp + ≥2 relevant — list them. Missing input →
+NEEDS_CONTEXT; genuinely stuck → BLOCKED with the named blocker.
 
 Output format: Write /tmp/hhauto-scratch-T80/report-T80.md: commands + raw output,
 git log --oneline, git status --short, files changed. Final message: DONE /

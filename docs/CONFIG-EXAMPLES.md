@@ -9,8 +9,11 @@ modes, restart rule).
 **Opt-in enforcement (owner decision 2026-11-07):** with NO `options` — or with every
 option empty — the plugin is completely INERT (no gates, no denies, no primer, no
 description hint, no config problems). Enforcement exists only via explicit
-configuration. Applying any option change = `opencode service restart` (reload does
-not replace the ES module). The `messages.*` templates substitute `{var}` placeholders
+configuration. Config-only option changes are picked up live by the running server
+(per-session compliance Maps survive); replacing the plugin MODULE needs a module
+re-import (live, Maps cleared) or `opencode service restart` (fresh module, empty
+Maps — the deterministic catch-all; see the reload/restart matrix in
+[`RULES.md` §6.1](RULES.md)). The `messages.*` templates substitute `{var}` placeholders
 1:1 with what the deny builders interpolate; an unknown `{var}` or an empty template
 (empty renders the hardcoded generic deny line) is handled per [`RULES.md` §6.3](RULES.md).
 
@@ -119,13 +122,15 @@ the fixture and apply this delta; unspecified keys would be OFF, not canonical).
 }
 ```
 
-## 3. Primer append (canonical rules + install addendum)
+## 3. Primer append (an install addendum)
 
-**What changes:** the injected system text becomes the configured primer followed by
-an install-specific addendum (`"append"` mode concatenates with a blank line on top of
-the BUILT-IN default — which is empty, so post-flip append resolves to just the given
-text; to append onto the canonical PRIMER, set the fixture text as `primer.text` with
-`"append"`).
+**What changes:** the injected system text becomes exactly the configured
+`primer.text` (`"append"` mode concatenates onto the BUILT-IN default with a blank
+line — and the built-in default is EMPTY post-flip, so append resolves to just the
+given text, the same outcome as `"replace"`). Nothing is retained automatically: to
+ship the canonical PRIMER **plus** an addendum, the configured `primer.text` must
+itself contain the full combined text (copy the canonical PRIMER value from the
+fixture and append your addendum to it — one string).
 
 ```jsonc
 // ~/.config/opencode/opencode.jsonc
@@ -148,3 +153,8 @@ text; to append onto the canonical PRIMER, set the fixture text as `primer.text`
 
 The same shape covers `mode: "default"` (inject exactly the configured `primer.text`)
 and `mode: "replace"` (identical outcome, explicit form).
+
+Note on `{file:}` substitution: a large `primer.text` could in principle ride on
+OpenCode's native `{file:~/.config/opencode/primer.txt}` variable — labeled
+`[UNKNOWN]` until probed on v2.3.2 (no worked example claimed; see
+[`RULES.md` §6.2](RULES.md) row 36).
