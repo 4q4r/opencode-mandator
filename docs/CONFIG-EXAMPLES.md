@@ -20,13 +20,14 @@ This is THE canonical setup — the owner's enforcement policy as explicit optio
 verbatim, machine-readable copy lives in
 [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json) (the
 single source to paste into `opencode.json`; the JSON snippet below shows the same
-content with the long strings elided for readability). It re-creates the full
-pre-flip enforcement: the 4-skill + 3-orchestrator-skill gate with memory-read
-prerequisites, the ten gated tools, the exa substring rule, the MCP→skill prefix
-table, the five-block structure gate (fresh + Stitch), the memory-mandate keyword,
-both circuit breakers with the `[chain-cap-override]` escape, the memory-overwrite
-guard, the full deny-wording set with the COMPLIANCE WARNING trailer, and the
-13-bullet PRIMER injection.
+content with the long strings elided for readability). It re-creates the canonical
+enforcement (the pre-flip defaults plus the documented deltas — currently `patch`
+added to the gated tool set and the dead background option retired): the 4-skill +
+3-orchestrator-skill gate with memory-read prerequisites, the ten gated tools, the
+exa substring rule, the MCP→skill prefix table, the five-block structure gate
+(fresh + Stitch), the memory-mandate keyword, both circuit breakers with the
+`[chain-cap-override]` escape, the memory-overwrite guard, the full deny-wording set
+with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
 
 ```jsonc
 // ~/.config/opencode/opencode.jsonc — canonical copy: tests/fixtures/mandator-setup.json

@@ -21,7 +21,7 @@ import { DEFAULTS, deepFreeze } from "../src/defaults.ts"
 import { resolveOptions } from "../src/config.ts"
 import * as pkg from "../plugin-package/index.ts"
 
-// The canonical owner setup (the pre-flip defaults as options).
+// The canonical owner setup (the pre-flip defaults plus the deltas, as options).
 const SETUP = JSON.parse(
   readFileSync(new URL("./fixtures/mandator-setup.json", import.meta.url), "utf8"),
 ) as Record<string, unknown>
@@ -256,8 +256,8 @@ describe("config — resolveOptions resolution semantics", () => {
   })
 })
 
-// --- the canonical fixture through the plugin: the old defaults path, as options ---
-describe("config — the canonical fixture as options (the old defaults path)", () => {
+// --- the canonical fixture through the plugin: the pre-flip defaults + deltas, as options ---
+describe("config — the canonical fixture as options (pre-flip defaults plus deltas)", () => {
   test("setup with the fixture → normal gate deny, no problems part, PRIMER from the fixture", async () => {
     await setupRaw(SETUP)
     const msg = await denyMsg({ tool: "shell", sessionID: "sess-cfg-fixture", input: {} })
