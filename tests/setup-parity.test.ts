@@ -53,29 +53,31 @@ const ENFORCEMENT_SNAPSHOT = deepFreeze({
       { key: "workflow", suffix: ".config/opencode/memory/topics/workflow.md" },
       { key: "workflow-git-pr", suffix: ".config/opencode/memory/topics/workflow-git-pr.md" },
     ],
-    memoryMandatePattern:
-      "(MEMORY\\.md|memory/(topics|projects)|глобальн\\p{L}*\\s+пам(ять|яти)|global memory)",
+    memoryMandatePattern: "(MEMORY\\.md|memory/(topics|projects)|global memory)",
     problems: [],
     memoryMandateProblems: [],
   },
   structure: {
     blocks: {
-      role: { name: "Role", pattern: "(you are|your role|role\\s*:|acting as|роль\\s*:)" },
-      task: { name: "Task", pattern: "(tasks?\\b|objectives?\\b|goals?\\b|mission\\b|задач|цель)" },
-      context: { name: "Context", pattern: "(contexts?\\b|background\\b|контекст)" },
-      constraints: {
+      role: { name: "Role", pattern: "(?:^|\\n)Role:" },
+      task: { name: "Task", pattern: "(?:^|\\n)Task:" },
+      context: { name: "Context", pattern: "(?:^|\\n)Context:" },
+      constraints: { name: "Constraints", pattern: "(?:^|\\n)Constraints:" },
+      output: { name: "Output format", pattern: "(?:^|\\n)Output format:" },
+      stitch_task: { name: "Task", pattern: "(tasks?\\b|objectives?\\b|goals?\\b|mission\\b)" },
+      stitch_context: { name: "Context", pattern: "(contexts?\\b|background\\b)" },
+      stitch_constraints: {
         name: "Constraints",
         pattern:
-          "(constraints?\\b|requirements?\\b|guidelines?\\b|rules?\\b|\\bmust\\b|do not|don't|avoid|never|forbidden|требован|ограничен|правил|запрещ)",
+          "(constraints?\\b|requirements?\\b|guidelines?\\b|rules?\\b|\\bmust\\b|do not|don't|avoid|never|forbidden)",
       },
-      output: {
+      stitch_output: {
         name: "Output format",
-        pattern:
-          "(output format|response format|expected output|deliverable|reports?\\b|formats?\\b|includes?\\b|отч[её]т|формат)",
+        pattern: "(output format|response format|expected output|deliverable|reports?\\b|formats?\\b|includes?\\b)",
       },
     },
     subagentProfile: ["role", "task", "context", "constraints", "output"],
-    stitchProfile: ["task", "context", "constraints", "output"],
+    stitchProfile: ["stitch_task", "stitch_context", "stitch_constraints", "stitch_output"],
     stitchPromptTools: [
       "stitch_generate_screen_from_text",
       "stitch_edit_screens",
@@ -135,6 +137,7 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(resolved.skills).toEqual(ENFORCEMENT_SNAPSHOT.skills)
     expect(resolved.gates).toEqual(ENFORCEMENT_SNAPSHOT.gates)
     expect(resolved.structure).toEqual(ENFORCEMENT_SNAPSHOT.structure)
+    expect(Object.keys(resolved.structure.blocks)).toHaveLength(9)
     expect(resolved.paths).toEqual(ENFORCEMENT_SNAPSHOT.paths)
     expect(resolved.caps).toEqual(ENFORCEMENT_SNAPSHOT.caps)
   })
@@ -146,6 +149,9 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(resolved.primer).toEqual({ text: (SETUP.primer as { text: string }).text, problems: [] })
     expect(resolved.primer.text.startsWith("[auto-injected operating rules — non-negotiable]")).toBeTrue()
     expect(resolved.primer.text).toContain("OWNER-LOCKED")
+    expect(resolved.primer.text).toContain(
+      "Headers are exact and line-start: Role: / Task: / Context: / Constraints: / Output format: — one per line, column 1, colon included; no synonyms, no translations, no Markdown bold or headings.",
+    )
   })
 
   test("(b) fixture message texts are the CURRENT deny texts (the historical markers are present)", () => {
@@ -157,6 +163,9 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(messages.chainCapFail).toContain("[chain-cap-override] <reason>")
     expect(messages.mcpSkillFail).toContain("requires its skill first")
     expect(messages.memoryOverwriteFail).toContain("whole-file write over an EXISTING global memory file")
+    expect(messages.structureFail).toContain(
+      "Required headers are exact, English, at column 1, each on its own line, ending with a colon: Role: / Task: / Context: / Constraints: / Output format:. Then re-run this exact call.",
+    )
     expect(messages.descriptionHint).toContain("POLICY (enforced by the dispatch-policy plugin)")
     // the identical-loop deny is the only trailer-less body: the trailer text must NOT
     // be embedded in any template (composed mechanically by the plugin)

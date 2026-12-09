@@ -58,14 +58,16 @@ import { resolveOptions } from "./config.ts"
 //      deterrent by owner decision — NOT mechanically verified anywhere in this
 //      plugin (documented honestly in docs/RULES.md §3).
 //   7. Prompt-structure gate (ext 5): the free-text `prompt` of a subagent dispatch
-//      must contain the structural blocks mandated by the prompt-engineering-patterns
-//      skill (Role / Task / Context / Constraints / Output format); the three Stitch
-//      free-text prompt tools get a 4-block profile (no Role). Deterministic
+//      must contain the five exact English line-start headers (Role: / Task: / Context:
+//      / Constraints: / Output format:) mandated by the prompt-engineering-patterns
+//      skill; the three Stitch free-text prompt tools get a tolerant 4-key profile
+//      (no Role). Deterministic
 //      keyword-presence check — the honest, checkable subset of "no bad prompts".
 //   8. Memory-mandate keyword (ext 6.1): a fresh dispatch brief must mandate reading
 //      global memory (owner hard dispatch protocol 2026-10-10) — keyword presence of
-//      MEMORY.md / memory/topics / memory/projects / "global memory" / the RU
-//      «глобальная память» forms. Continuations (sessionID) exempt. Runs AFTER the
+//      MEMORY.md / memory/topics / memory/projects / "global memory" (the canonical
+//      owner pattern is English-only; custom Unicode sources stay supported under the
+//      `u` flag). Continuations (sessionID) exempt. Runs AFTER the
 //      structure check (ordering: bans → gate → structure → memory-mandate).
 //   9. Memory whole-file overwrite guard (ext 6.6): `write` over an EXISTING file under
 //      the home-anchored ~/.config/opencode/memory/ tree (incl. the root MEMORY.md) is
@@ -220,10 +222,14 @@ const DEFAULT_READ_TARGETS = DEFAULTS.gates.readTargets
 // ("Effective System Prompt Structure": [Role Definition] + [Expertise Areas] +
 // [Behavioral Guidelines] + [Output Format] + [Constraints]) and the template library
 // (every generation template carries Task / Context / Requirements / Constraints /
-// Output). The check is keyword-presence per block, tolerant to header forms
-// ("## Task", "**Task:**", "Task:") and to Russian block names; it is the honest,
-// deterministic subset of "no bad prompts" — it cannot judge content quality, only
-// structure (the COMPLIANCE WARNING covers the rest). Flexibility Phase 2: the block
+// Output). The canonical fresh-dispatch profile is the strict five-header contract:
+// exact English `Role:` / `Task:` / `Context:` / `Constraints:` / `Output format:` at
+// column 1, one per line, colon included; the compiled flag is "i" (case folding only,
+// so `ROLE:` passes) and there is no "m" flag, so the patterns anchor (?:^|\n).
+// Mid-sentence labels, Markdown headings/bold, "Role :", synonyms, and translations do
+// not match. The four Stitch keys stay tolerant keyword matchers (the tool's role is
+// fixed). It is the honest, deterministic subset of "no bad prompts" — it cannot judge
+// content quality, only structure (the COMPLIANCE WARNING covers the rest). Flexibility Phase 2: the block
 // vocabulary (structure.blocks — pattern sources compiled per setup), both profiles,
 // the Stitch tool surface, and the length floor are per-setup options (resolved inside
 // setup, cross-validated by the resolver). The DEFAULT-derived set below is the

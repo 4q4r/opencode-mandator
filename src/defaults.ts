@@ -64,14 +64,17 @@ export function buildChainOverrideRe(marker: string): RegExp {
 }
 
 // §A structure.blocks → compiled block matchers. Keys are plain strings (Phase 2 allows
-// custom block vocabularies — the DEFAULTS record uses the five canonical keys).
-// Compiled with the original flag "i"; the check is keyword-presence per block,
-// tolerant to header forms ("## Task", "**Task:**", "Task:") and to Russian block
-// names — the honest, deterministic subset of "no bad prompts" (it cannot judge
-// content quality, only structure; the COMPLIANCE WARNING covers the rest). Source of
-// truth: the prompt-engineering-patterns skill — references/system-prompts.md
-// ("Effective System Prompt Structure") and the template library (every generation
-// template carries Task / Context / Requirements / Constraints / Output).
+// custom block vocabularies; the canonical owner setup uses nine: five strict canonical
+// headers + four tolerant Stitch keywords). Compiled with the original flag "i" and no
+// "m" flag, so the canonical strict patterns anchor (?:^|\n): exact English headers at
+// column 1, one per line, colon included. The "i" flag is case folding only (ROLE:
+// passes; synonyms, translations, mid-sentence labels, Markdown headings/bold, and
+// "Role :" do not). Keyword-presence per block — the honest, deterministic subset of
+// "no bad prompts" (it cannot judge content quality, only structure; the COMPLIANCE
+// WARNING covers the rest). Source of truth: the prompt-engineering-patterns skill —
+// references/system-prompts.md ("Effective System Prompt Structure") and the template
+// library (every generation template carries Task / Context / Requirements /
+// Constraints / Output).
 export function buildBlocks(
   blocks: Record<string, { name: string; pattern: string }>,
 ): Record<string, { name: string; re: RegExp }> {
@@ -82,17 +85,17 @@ export function buildBlocks(
   return out
 }
 
-// §A gates.memoryMandatePattern → compiled with the original flags "iu". Regex per the
-// ext-6.1 analyst sketch with one deliberate correction: JS `\w` is ASCII-only and
-// cannot carry the Cyrillic tail of «глобальную», so the RU forms would never match;
-// `\p{L}` under the `u` flag is required (pinned by the RU test in the suite).
+// §A gates.memoryMandatePattern → compiled with the original flags "iu". The canonical
+// owner pattern is English-only (`MEMORY.md` / `memory/(topics|projects)` / `global
+// memory`). The `iu` flags stay because the option accepts custom Unicode sources: JS
+// `\w` is ASCII-only, so a custom Cyrillic pattern needs `\p{L}` under the `u` flag.
 export function buildMemoryMandateRe(pattern: string): RegExp {
   return new RegExp(pattern, "iu")
 }
 
 // The owner setup (the pre-flip DEFAULTS plus the post-flip deltas: the 4 mandatory
-// skills, the 10 gated tool names, the MCP prefix table, the five structure blocks,
-// caps 4/6, the full message templates, the COMPLIANCE_WARNING trailer, and the PRIMER
+// skills, the 10 gated tool names, the MCP prefix table, the nine structure blocks
+// (five strict canonical + four Stitch keywords), caps 4/6, the full message templates, the COMPLIANCE_WARNING trailer, and the PRIMER
 // text) is NOT hard-coded anymore. Its canonical snapshot lives in
 // tests/fixtures/mandator-setup.json (extracted mechanically from the pre-flip DEFAULTS,
 // then updated by later merges: currently `patch` added to the gated tool set and the

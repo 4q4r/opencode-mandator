@@ -93,6 +93,15 @@ describe("opt-in — no options: the plugin is completely inert", () => {
     expect(m).toBeNull()
   })
 
+  test("fresh dispatch with a long unstructured prompt PASSES (structure blocks/profiles empty — gate off)", async () => {
+    const m = await runTool({
+      tool: "subagent",
+      sessionID: "sess-inert-structure",
+      input: { agent: "code-reviewer", background: true, prompt: "unstructured ".repeat(30) },
+    })
+    expect(m).toBeNull()
+  })
+
   test("continuation #100 of one child PASSES (chain cap null)", async () => {
     const sid = "sess-inert-chain"
     for (let i = 1; i <= 100; i++) {
