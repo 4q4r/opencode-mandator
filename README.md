@@ -297,8 +297,10 @@ unchanged.
 - **Kill switch.** `OPENCODE_ENFORCE_OFF=1` disables all plugin behavior — but it is
   read from the server process env at hook-call time, so it only affects **future**
   server starts. The immediate off-switch is removing the plugins **entry** (package
-  mode — the plugin unloads live; probed on v2.3.2, PR #21 reload case 3) or the
-  plugin **file** (file mode — hot-reload unloads it).
+  mode — the plugin unloads live; probed on v2.3.2, PR #21 reload case 3). In file
+  mode, deleting the live **file** unloads it live on copy installs (observed); the
+  file-symlink reload was not re-probed on v2.3.2 and is treated as case 4 — in
+  symlink mode run `./install.sh uninstall` and `opencode service restart`.
 - **Fail-closed by design.** A server restart or a plugin module re-import wipes
   per-session compliance state — sessions re-gate. A config-only option change does
   NOT wipe it (Maps survive; restart matrix, case 1). A broken hook build denies

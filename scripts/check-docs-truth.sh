@@ -12,7 +12,8 @@
 #      is retired; subagents run in the background by platform default and the
 #      completion evidence is the terminal notification / exit result.
 #   T4 `opencode plugin list` presented as activation proof — plugin list is
-#      REGISTRATION evidence, not activation proof.
+#      REGISTRATION evidence, not activation proof. Checked on the same line or
+#      on an adjacent line (normal prose wrapping).
 #   T5 unconditional reload/restart claims — "the reload command does not
 #      re-load plugin code", "reload does not replace the ES module",
 #      "Applying any option change = restart". Truth (v2.3.2 probes): config-only
@@ -29,9 +30,10 @@
 #        themselves). tests/** and tests/fixtures/** are out of scope: tests
 #        legitimately exercise retired dispatch inputs.
 #
-# Allowlist: ALLOW below — add an entry ONLY for a genuinely historical,
-# DATED mention or an explicit corrective phrasing ("not activation proof"),
-# never for a current claim. Each allowlist regex must stay narrow.
+# Allowlist: ALLOW below — one entry per (file, pattern id), anchored to the
+# exact historical line, probe line, or corrective phrasing; never a current
+# claim. A matching phrase in another file or for another pattern does not
+# suppress a finding.
 #
 # Hermetic: reads only tracked files in this repo; no network, no opencode
 # runtime, no DB, no side effects. Runnable in CI as:
@@ -53,32 +55,78 @@ done < <(
     echo "$f"
   done
 )
+
+# Declared required scope: a missing scoped file would silently shrink the scan,
+# so it is a scan error (exit 2), not a pass. Update this list deliberately when
+# the scope genuinely changes.
+REQUIRED=(
+  README.md
+  install.sh
+  docs/BACKLOG.md
+  docs/BRIEFS.md
+  docs/CONFIG-EXAMPLES.md
+  docs/RULES.md
+  plugin-package/index.ts
+  src/config.ts
+  src/defaults.ts
+  src/dispatch-policy.ts
+  scripts/probe-options.sh
+  scripts/probe-reload.sh
+  scripts/probe-tool-names.sh
+)
+for req in "${REQUIRED[@]}"; do
+  found=0
+  for f in "${FILES[@]}"; do
+    [[ "$f" == "$req" ]] && { found=1; break; }
+  done
+  if [[ $found -eq 0 ]]; then
+    echo "ERROR: required scoped file is missing: $req (the scan would silently shrink; restore the file or update REQUIRED deliberately)" >&2
+    exit 2
+  fi
+done
 if [[ ${#FILES[@]} -eq 0 ]]; then
   echo "ERROR: no files to scan (run from the repo)" >&2
   exit 2
 fi
 
-# --- allowlist (dated historical mentions + corrective phrasings only) --------
+echo "[check-docs-truth] scope (${#FILES[@]}): ${FILES[*]}"
+
+# --- allowlist: (file, pattern id) → exact line / phrase ----------------------
+# Entry format: <file>|~|<pattern-id>|~|<ERE matched against that line (or the
+# normalized T4 window)>. Every entry is scoped to ONE file and ONE pattern, so
+# a legitimate phrase cannot mask a stale claim of another kind on the same line.
 ALLOW=(
-  'v2\.0\.27[^|]*[0-9]{4}-[0-9]{2}-[0-9]{2}'     # dated historical v2.0.27 mention (version, then date)
-  'originally inspected against v2\.0\.27'       # src comment: provenance of the re-verified facts
-  '(NOT|not) activation proof'                   # corrective phrasing (registration ≠ activation)
-  '≠ activation'                                 # ditto, symbol form
-  'MATCHES the observed flat name'               # probe-tool-names.sh internal conditional log branch
-  #                                               (PR-3's probe; its PASS line asserts the observed
-  #                                                spelling — probe code, not a docs claim; PR-3 is frozen)
+  # T1: the four genuinely historical/superseded v2.0.27 rows, anchored to the
+  # exact line. A current claim with any date does NOT match these anchors.
+  'README.md|~|T1-v2.0.27|~|^\*\*Live probe verdict \(historical — OpenCode v2\.0\.27, observed [0-9]{4}-[0-9]{2}-[0-9]{2}\): SYMLINK MODE$'
+  'docs/RULES.md|~|T1-v2.0.27|~|^\| Superseded \| — \| v2\.0\.27 \([0-9]{4}-[0-9]{2}-[0-9]{2} session-DB inspection\) \| historical; every claim anchored to it was re-verified on v2\.3\.2 or retired \|$'
+  'docs/RULES.md|~|T1-v2.0.27|~|^sqlite; originally inspected on v2\.0\.27 [0-9]{4}-[0-9]{2}-[0-9]{2}, tool-part names re-observed live$'
+  'src/dispatch-policy.ts|~|T1-v2.0.27|~|^// inspected against v2\.0\.27 [0-9]{4}-[0-9]{2}-[0-9]{2}, re-verified or retired\):$'
+  # T6: PR-3's frozen probe log line (exact line in scripts/probe-tool-names.sh;
+  # its PASS branch asserts the observed flat spelling — probe code, not a claim).
+  "scripts/probe-tool-names.sh|~|T6a-adb-flatname|~|^  log \"canonical gates\\.mcpRequirements prefix 'adb_mcp' MATCHES the observed flat name — no config change needed \\(plan P0-3 branch: 'adb_mcp_\\*'\\)\"$"
+  # T4: corrective phrasings that teach `plugin list` ≠ activation.
+  'README.md|~|T4-plugin-list|~|(NOT|not) activation proof'
+  'README.md|~|T4-plugin-list|~|activation is proven by a gated-call deny'
+  'install.sh|~|T4-plugin-list|~|(NOT|not) activation proof'
+  'docs/RULES.md|~|T4-plugin-list|~|behavioral double-injection is the activation evidence, the list rows only the'
 )
 is_allowed() {
-  local line="$1" re
-  for re in "${ALLOW[@]}"; do
+  local file="$1" pid="$2" text="$3" entry afile apid are rest
+  for entry in "${ALLOW[@]}"; do
+    afile="${entry%%|~|*}"
+    rest="${entry#*|~|}"
+    apid="${rest%%|~|*}"
+    are="${rest#*|~|}"
+    [[ "$file" == "$afile" && "$pid" == "$apid" ]] || continue
     # shellcheck disable=SC2254
-    [[ "$line" =~ $re ]] && return 0
+    [[ "$text" =~ $are ]] && return 0
   done
   return 1
 }
 
 # --- pattern table -------------------------------------------------------------
-# Each entry: "<id>|<ERE pattern>". T4 is two-stage (see below).
+# Each entry: "<id>|<ERE pattern>". T4 is a two-line window (see below).
 PATTERNS=(
   'T1-v2.0.27|v2\.0\.27'
   'T2-7-groups|7 groups'
@@ -94,24 +142,36 @@ FINDINGS=()
 record() { FINDINGS+=("$1"); }
 
 for file in "${FILES[@]}"; do
-  while IFS= read -r match; do
-    [[ -z "$match" ]] && continue
-    lineno="${match%%:*}"
-    line="${match#*:}"
-    is_allowed "$line" && continue
-    record "$(basename "$file"):$lineno: $line"
-  done < <(grep -nE 'v2\.0\.27|7 groups|background:[[:space:]]*true|does not re-load plugin code|does not replace the ES module|[Aa]pplying any option change|adb_mcp_\*|prefix "adb_mcp_"' "$file" 2>/dev/null || true)
+  # Single-line patterns (PATTERNS): "<id>|<ERE pattern>".
+  for entry in "${PATTERNS[@]}"; do
+    pid="${entry%%|*}"
+    re="${entry#*|}"
+    while IFS= read -r match; do
+      [[ -z "$match" ]] && continue
+      lineno="${match%%:*}"
+      line="${match#*:}"
+      is_allowed "$file" "$pid" "$line" && continue
+      record "$(basename "$file"):$lineno: $line"
+    done < <(grep -nE -- "$re" "$file" 2>/dev/null || true)
+  done
 
-  # T4 (two-stage): `plugin list` on a line that also asserts proof/activation.
-  while IFS= read -r match; do
-    [[ -z "$match" ]] && continue
-    lineno="${match%%:*}"
-    line="${match#*:}"
-    is_allowed "$line" && continue
-    if [[ "$line" =~ (proves|proof|activat) ]]; then
-      record "$(basename "$file"):$lineno: [T4 plugin-list-as-activation] $line"
-    fi
-  done < <(grep -nE 'plugin list' "$file" 2>/dev/null || true)
+  # T4 (two-line window): `plugin list` with proof/activation wording on the
+  # same line OR on an adjacent line (normal prose wrapping). The window is the
+  # candidate line plus one neighbour, whitespace-normalized.
+  mapfile -t LINES < "$file"
+  n=${#LINES[@]}
+  for ((i = 0; i < n; i++)); do
+    [[ "${LINES[i]}" == *"plugin list"* ]] || continue
+    hit=0
+    for j in $((i - 1)) "$i"; do
+      [[ $j -lt 0 ]] && continue
+      window="${LINES[j]} ${LINES[j + 1]:-}"
+      if [[ "$window" =~ plugin\ list ]] && [[ "$window" =~ ([Pp]roves|[Pp]roof|[Aa]ctivat) ]]; then
+        is_allowed "$file" "T4-plugin-list" "$window" || hit=1
+      fi
+    done
+    [[ $hit -eq 1 ]] && record "$(basename "$file"):$((i + 1)): [T4 plugin-list-as-activation] ${LINES[i]}"
+  done
 done
 
 # --- verdict -------------------------------------------------------------------

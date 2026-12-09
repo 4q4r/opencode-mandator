@@ -267,8 +267,10 @@ problem (§6.3).
 - **Kill switch**: `OPENCODE_ENFORCE_OFF=1` disables all behavior — but it is read
   from the **server process env at hook-call time**, so setting it only affects
   future server starts. The immediate off-switch is removing the plugins ENTRY
-  (package mode — the plugin unloads live; v2.3.2 probe, §6.1) or deleting the plugin
-  FILE (file mode — hot-reload unloads it).
+  (package mode — the plugin unloads live; v2.3.2 probe, §6.1). In file mode,
+  deleting the live FILE unloads it live on copy installs (observed); the
+  file-symlink reload was not re-probed on v2.3.2 and is treated as case 4 — in
+  symlink mode run `./install.sh uninstall` and `opencode service restart`.
 - **Fail-closed**: a broken hook build denies every gated call (observed live;
   in-session recovery is impossible — all writers are gated). Recovery:
   `rm ~/.config/opencode/plugin/dispatch-policy.ts`, then reinstall from the repo
