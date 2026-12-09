@@ -4,7 +4,7 @@
 // no primer injection, no description hint, no config problems. Enforcement exists only
 // via explicit configuration (ctx.options via src/config.ts); the owner's setup lives as
 // configuration, canonically snapshotted in tests/fixtures/mandator-setup.json (the
-// pre-flip DEFAULTS verbatim) for the owner's opencode.json.
+// pre-flip DEFAULTS plus the post-flip deltas) for the owner's opencode.json.
 //
 // OFF representations per group: empty arrays (dispatch/skills/gates/structure lists),
 // "" (exaSubstring / memoryMandatePattern / chainOverrideMarker / paths / every message
@@ -90,11 +90,13 @@ export function buildMemoryMandateRe(pattern: string): RegExp {
   return new RegExp(pattern, "iu")
 }
 
-// The owner setup (the pre-flip DEFAULTS verbatim: the 4 mandatory skills, the 9 gated
-// tool names, the MCP prefix table, the five structure blocks, caps 4/6, the full
-// message templates, the COMPLIANCE_WARNING trailer, and the PRIMER text) is NOT
-// hard-coded anymore. Its canonical snapshot lives in tests/fixtures/mandator-setup.json
-// (extracted mechanically from the pre-flip DEFAULTS) — the controller lands it into
+// The owner setup (the pre-flip DEFAULTS plus the post-flip deltas: the 4 mandatory
+// skills, the 10 gated tool names, the MCP prefix table, the five structure blocks,
+// caps 4/6, the full message templates, the COMPLIANCE_WARNING trailer, and the PRIMER
+// text) is NOT hard-coded anymore. Its canonical snapshot lives in
+// tests/fixtures/mandator-setup.json (extracted mechanically from the pre-flip DEFAULTS,
+// then updated by later merges: currently `patch` added to the gated tool set and the
+// dead background option retired) — the controller lands it into
 // ~/.config/opencode/opencode.json (plugin object-form options) after merge. The
 // historical verification notes for those values (live-DB gated-name checks, MCP prefix
 // conventions, Stitch surface decisions) remain valid and are documented in
