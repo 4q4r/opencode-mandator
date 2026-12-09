@@ -40,23 +40,22 @@ options (see [`docs/CONFIG-EXAMPLES.md`](docs/CONFIG-EXAMPLES.md); canonical set
 [`tests/fixtures/mandator-setup.json`](tests/fixtures/mandator-setup.json)). The table
 below describes the configured (canonical) enforcement.
 
-Twelve deterministic layers, enforced in-process by an OpenCode v2 plugin
+Eleven deterministic layers, enforced in-process by an OpenCode v2 plugin
 (`@opencode/plugin` `Plugin.define`). Full normative spec: [`docs/RULES.md`](docs/RULES.md).
 
 | # | Rule | Scope |
 | :-- | :-- | :-- |
 | 1 | `agent: "general"` dispatches are **FORBIDDEN** | `subagent`, any session state |
-| 2 | Every dispatch requires **`background: true`** — deny, never rewrite | `subagent`, strict (`false` and omitted both deny) |
-| 3 | **Skill gate**: calls denied until the session loaded `brainstorming` + `grilling` + `build-with-exa` + `context7-mcp` via `skill`… | `edit`, `write`, `shell`, `bash`, `apply_patch`, `subagent`, `webfetch`, `websearch`, `execute`, any `*exa*` MCP tool, `context7*` / `adb_mcp*` MCP tools (ext 7.1) |
-| 4 | **Memory gate**: …and read `~/.config/opencode/MEMORY.md`; dispatches additionally need `subagent-driven-development` + `dispatching-parallel-agents` + `prompt-engineering-patterns` + reads of `memory/topics/workflow.md` + `workflow-git-pr.md` | same gated set (+ orchestrator preflight on `subagent`) |
-| 5 | **PRIMER** injected as a system text part before every model request + one-line policy hint on the `subagent` tool description; brief spec: docs/BRIEFS.md | every agent request / tool selection |
-| 6 | **Prompt-structure gate**: a fresh dispatch brief must contain Role / Task / Context / Constraints / Output format (per `prompt-engineering-patterns`); the 3 Stitch free-text prompt tools need a 4-block profile on prompts ≥ 120 chars | `subagent` (fresh) + `stitch_generate_screen_from_text` / `stitch_edit_screens` / `stitch_generate_variants` |
-| 7 | **Memory-mandate keyword** (ext 6.1): a fresh dispatch brief must mandate reading global memory (`MEMORY.md` / `memory/topics` / `memory/projects` / "global memory" / RU «глобальная память» forms) | `subagent` (fresh; continuations exempt) |
-| 8 | **Memory whole-file overwrite guard** (ext 6.6): `write` over an EXISTING global memory file (memory tree incl. root `MEMORY.md`) is denied — append/supersede via `edit`; creating NEW memory files passes; stat failures allow (hygiene backstop) | `write` |
-| 9 | **Agent-missing deny** (ext 6.7): dispatches with `agent` missing/empty get an actionable deny; the `general` ban still wins for `agent: "general"` | `subagent`, any session state |
-| 10 | **Identical-dispatch circuit breaker** (ext 6.4): the same (agent, prompt) pair on fresh dispatches is denied when it reaches 4 per session — 3 identical executions pass; per-session djb2 counter; the deny carries **no** compliance trailer and **no** re-run instruction (deliberate — it is final for identical resends) | `subagent` (fresh; continuations exempt) |
-| 11 | **Continuation-chain cap** (ext 6.3): the 7th continuation of the same child session within one parent session is denied (6 pass; increment-then-check — continuations denied by earlier gates never increment, cap-denied and override-carrying ones do); a prompt carrying `[chain-cap-override] <reason>` may deliberately pass beyond the cap (one-shot, no config); the deny teaches the recovery — fresh agent + git branch + structured brief | `subagent` (continuations only; fresh dispatches exempt) |
-| 12 | **MCP→skill gate** (ext 7.1): an MCP tool whose server has a related skill is denied until that skill is loaded — prefix match on the flat `<server>_<tool>` name: `context7*` → `context7-mcp`, `adb_mcp*` → `adb-mcp`; the deny carries a per-skill usage hint (resolve-library-id before query-docs / read the accessibility tree before tapping). Honest inertness note: the `context7` entry cannot fire while `context7-mcp` is mandatory (rule 3) — live enforcement = `adb_mcp*`. No mappings for the 5 skill-less MCP servers (docs/BACKLOG.md) | MCP tools matching a prefix; check site: after the skill/memory gate, before the structure chain |
+| 2 | **Skill gate**: calls denied until the session loaded `brainstorming` + `grilling` + `build-with-exa` + `context7-mcp` via `skill`… | `edit`, `write`, `shell`, `bash`, `apply_patch`, `subagent`, `webfetch`, `websearch`, `execute`, any `*exa*` MCP tool, `context7*` / `adb_mcp*` MCP tools (ext 7.1) |
+| 3 | **Memory gate**: …and read `~/.config/opencode/MEMORY.md`; dispatches additionally need `subagent-driven-development` + `dispatching-parallel-agents` + `prompt-engineering-patterns` + reads of `memory/topics/workflow.md` + `workflow-git-pr.md` | same gated set (+ orchestrator preflight on `subagent`) |
+| 4 | **PRIMER** injected as a system text part before every model request + one-line policy hint on the `subagent` tool description; brief spec: docs/BRIEFS.md | every agent request / tool selection |
+| 5 | **Prompt-structure gate**: a fresh dispatch brief must contain Role / Task / Context / Constraints / Output format (per `prompt-engineering-patterns`); the 3 Stitch free-text prompt tools need a 4-block profile on prompts ≥ 120 chars | `subagent` (fresh) + `stitch_generate_screen_from_text` / `stitch_edit_screens` / `stitch_generate_variants` |
+| 6 | **Memory-mandate keyword** (ext 6.1): a fresh dispatch brief must mandate reading global memory (`MEMORY.md` / `memory/topics` / `memory/projects` / "global memory" / RU «глобальная память» forms) | `subagent` (fresh; continuations exempt) |
+| 7 | **Memory whole-file overwrite guard** (ext 6.6): `write` over an EXISTING global memory file (memory tree incl. root `MEMORY.md`) is denied — append/supersede via `edit`; creating NEW memory files passes; stat failures allow (hygiene backstop) | `write` |
+| 8 | **Agent-missing deny** (ext 6.7): dispatches with `agent` missing/empty get an actionable deny; the `general` ban still wins for `agent: "general"` | `subagent`, any session state |
+| 9 | **Identical-dispatch circuit breaker** (ext 6.4): the same (agent, prompt) pair on fresh dispatches is denied when it reaches 4 per session — 3 identical executions pass; per-session djb2 counter; the deny carries **no** compliance trailer and **no** re-run instruction (deliberate — it is final for identical resends) | `subagent` (fresh; continuations exempt) |
+| 10 | **Continuation-chain cap** (ext 6.3): the 7th continuation of the same child session within one parent session is denied (6 pass; increment-then-check — continuations denied by earlier gates never increment, cap-denied and override-carrying ones do); a prompt carrying `[chain-cap-override] <reason>` may deliberately pass beyond the cap (one-shot, no config); the deny teaches the recovery — fresh agent + git branch + structured brief | `subagent` (continuations only; fresh dispatches exempt) |
+| 11 | **MCP→skill gate** (ext 7.1): an MCP tool whose server has a related skill is denied until that skill is loaded — prefix match on the flat `<server>_<tool>` name: `context7*` → `context7-mcp`, `adb_mcp*` → `adb-mcp`; the deny carries a per-skill usage hint (resolve-library-id before query-docs / read the accessibility tree before tapping). Honest inertness note: the `context7` entry cannot fire while `context7-mcp` is mandatory (rule 2) — live enforcement = `adb_mcp*`. No mappings for the 5 skill-less MCP servers (docs/BACKLOG.md) | MCP tools matching a prefix; check site: after the skill/memory gate, before the structure chain |
 
 Deny messages list **exactly what is missing**, then the comply-then-rerun instruction,
 then a **COMPLIANCE WARNING** trailer: output violating the applied skills' requirements —
@@ -65,7 +64,7 @@ deterrent (owner decision); nothing in the plugin mechanically audits skill comp
 The ext-6.4 identical-dispatch deny is the deliberate exception: it carries neither the
 trailer nor a re-run instruction, because re-dispatching the identical call is exactly what
 that guard denies (differentiate the briefs or escalate instead).
-Absolute bans (rules 1–2) are checked before the skill gate.
+The absolute ban (rule 1) is checked before the skill gate.
 
 ## 🗺 Architecture
 
@@ -74,9 +73,7 @@ flowchart TD
     A[Tool call arrives] --> B{subagent dispatch?}
     B -- yes --> C{agent == general?}
     C -- yes --> D1[DENY: FORBIDDEN message]
-    C -- no --> E{background == true?}
-    E -- no --> D2[DENY: background:true message]
-    E -- yes --> F
+    C -- no --> F
     B -- no --> F{gated tool?}
     F -- no --> S2{stitch prompt tool?}
     S2 -- no --> G[ALLOW]
@@ -104,8 +101,7 @@ Both flows describe a **configured** plugin — an unconfigured one gates nothin
 
 **Request-flow 2 — orchestrator preflight (a `subagent` dispatch):**
 
-1. Ban checks first: `agent` missing/empty → deny (ext 6.7); `agent: "general"` → deny;
-   `background !== true` → deny.
+1. Ban checks first: `agent` missing/empty → deny (ext 6.7); `agent: "general"` → deny.
 2. Base gate: 4 skills (+ `context7-mcp`, ext 7.1) + the `MEMORY.md` read must already
    be in session state.
 3. Dispatch gate: + `subagent-driven-development`, `dispatching-parallel-agents`,

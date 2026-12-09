@@ -11,8 +11,7 @@ memory mandate. This spec defines the quality layer the keywords cannot check.
 A **brief** is the complete task message an orchestrator sends to a subagent, which
 reads it cold — its own context window, zero session context [S3][S4]. Exact values
 live in the brief or its brief file, nowhere else. Dispatch mechanics are fixed
-policy (PRIMER v2): `background: true`
-always, a specialized agent type (`general` forbidden), fresh session per new task.
+policy (PRIMER v2): a specialized agent type (`general` forbidden), fresh session per new task.
 Violations: the plugin denies a brief missing a block or the memory mandate, naming
 what is missing — comply and re-run; the controller audits and rejects unverifiable
 reports (run `git status` / `git log` personally); the subagent escalates
@@ -103,7 +102,7 @@ owner assigned a model/agent, carry it verbatim — never self-select.
 8. Report contract: report path + statuses + evidence rule.
 9. Escalation protocol stated (NEEDS_CONTEXT / BLOCKED).
 10. Scratch/report paths under /tmp or the task worktree, never `~`.
-11. `background: true`, specialized agent type, fresh session for a new task.
+11. Specialized agent type, fresh session for a new task.
 12. Owner-assigned model/agent carried verbatim; nothing self-selected.
 13. Exact values exist only in the brief (or its file).
 14. Brief ≈ one page; bulk material handed off as paths.

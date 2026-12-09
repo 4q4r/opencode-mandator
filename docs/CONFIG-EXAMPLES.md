@@ -39,7 +39,6 @@ guard, the full deny-wording set with the COMPLIANCE WARNING trailer, and the
         "dispatch": {
           "tools": ["subagent"],
           "forbiddenAgents": ["general"],
-          "requireBackground": true,
           "requireAgent": true
         },
         "skills": {

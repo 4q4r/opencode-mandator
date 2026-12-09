@@ -9,7 +9,7 @@
 // OFF representations per group: empty arrays (dispatch/skills/gates/structure lists),
 // "" (exaSubstring / memoryMandatePattern / chainOverrideMarker / paths / every message
 // template), {} (blocks, mcpSkillHints), null (caps.identicalMax / caps.chainMax /
-// structure.stitchMinPrompt), false (requireBackground / requireAgent), and primer
+// structure.stitchMinPrompt), false (requireAgent), and primer
 // { mode: "default", text: "" } → nothing injected. Empty/absent is VALID everywhere;
 // validation rules (types, regex compilability, cross-refs) stand.
 //
@@ -103,7 +103,6 @@ export const DEFAULTS = deepFreeze({
   dispatch: {
     tools: [],
     forbiddenAgents: [],
-    requireBackground: false,
     requireAgent: false,
   },
   skills: {
@@ -140,7 +139,6 @@ export const DEFAULTS = deepFreeze({
     // deny (if one ever fires) carries no trailer.
     complianceWarning: "",
     generalBan: "",
-    backgroundBan: "",
     agentMissing: "",
     gateMissing: "",
     structureFail: "",

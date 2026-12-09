@@ -9,7 +9,7 @@
 // OFF representations: [] (lists), "" (exaSubstring, memoryMandatePattern,
 // chainOverrideMarker, paths, every message template), {} (blocks, mcpSkillHints),
 // null (caps.identicalMax / caps.chainMax / structure.stitchMinPrompt), false
-// (requireBackground / requireAgent), primer { mode: "default", text: "" } → nothing.
+// (requireAgent), primer { mode: "default", text: "" } → nothing.
 // The owner setup is explicit configuration — canonical snapshot:
 // tests/fixtures/mandator-setup.json (lands in opencode.json after merge).
 //
@@ -86,7 +86,6 @@ export type ResolvedConfig = {
   dispatch: {
     tools: string[]
     forbiddenAgents: string[]
-    requireBackground: boolean
     requireAgent: boolean
     problems: string[]
   }
@@ -132,7 +131,6 @@ export type ResolvedConfig = {
   messages: {
     complianceWarning: string
     generalBan: string
-    backgroundBan: string
     agentMissing: string
     gateMissing: string
     structureFail: string
@@ -153,11 +151,11 @@ export type ResolvedConfig = {
 
 export type ResolveResult = { resolved: ResolvedConfig; problems: string[] }
 
-// Groups recognized by the taxonomy (DEFAULTS) — all wired as of Phase 3 (37 options).
+// Groups recognized by the taxonomy (DEFAULTS) — all wired as of Phase 3 (34 options).
 const KNOWN_GROUPS = ["dispatch", "skills", "gates", "caps", "structure", "paths", "messages", "primer"]
 // Known keys per wired group; anything else inside a group is an unknown key (warn+ignore).
 const GROUP_KEYS: Record<string, string[]> = {
-  dispatch: ["tools", "forbiddenAgents", "requireBackground", "requireAgent"],
+  dispatch: ["tools", "forbiddenAgents", "requireAgent"],
   skills: ["mandatory", "orchestrator"],
   gates: ["tools", "exaSubstring", "mcpRequirements", "readTargets", "memoryMandatePattern"],
   caps: ["identicalMax", "chainMax", "chainOverrideMarker"],
@@ -166,7 +164,6 @@ const GROUP_KEYS: Record<string, string[]> = {
   messages: [
     "complianceWarning",
     "generalBan",
-    "backgroundBan",
     "agentMissing",
     "gateMissing",
     "structureFail",
@@ -189,7 +186,6 @@ const GROUP_KEYS: Record<string, string[]> = {
 const MESSAGE_TEMPLATE_VARS: Record<string, readonly string[]> = {
   complianceWarning: [],
   generalBan: ["agent"],
-  backgroundBan: [],
   agentMissing: [],
   gateMissing: ["missing"],
   structureFail: ["target", "missing", "blocks"],
@@ -663,13 +659,6 @@ export function resolveOptions(raw: unknown): ResolveResult {
       DEFAULTS.dispatch.forbiddenAgents,
       "dispatch guard failing closed",
     ),
-    requireBackground: boolOption(
-      d,
-      "dispatch.requireBackground",
-      dispatchProblems,
-      DEFAULTS.dispatch.requireBackground,
-      "dispatch guard failing closed",
-    ),
     requireAgent: boolOption(
       d,
       "dispatch.requireAgent",
@@ -914,12 +903,6 @@ export function resolveOptions(raw: unknown): ResolveResult {
       DEFAULTS.messages.complianceWarning,
     ),
     generalBan: messageTemplateOption(msg, "messages.generalBan", messagesProblems, DEFAULTS.messages.generalBan),
-    backgroundBan: messageTemplateOption(
-      msg,
-      "messages.backgroundBan",
-      messagesProblems,
-      DEFAULTS.messages.backgroundBan,
-    ),
     agentMissing: messageTemplateOption(
       msg,
       "messages.agentMissing",

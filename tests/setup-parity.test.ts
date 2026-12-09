@@ -29,7 +29,6 @@ const ENFORCEMENT_SNAPSHOT = deepFreeze({
   dispatch: {
     tools: ["subagent"],
     forbiddenAgents: ["general"],
-    requireBackground: true,
     requireAgent: true,
     problems: [],
   },
@@ -123,7 +122,7 @@ const denyMsg = async (event: any): Promise<string | null> => {
 }
 
 describe("setup parity — the canonical fixture resolves to the owner setup", () => {
-  test("(a) fixture exists, parses, and carries all 8 groups (36 option values)", () => {
+  test("(a) fixture exists, parses, and carries all 8 groups (34 option values)", () => {
     expect(Object.keys(SETUP).sort()).toEqual(["caps", "dispatch", "gates", "messages", "paths", "primer", "skills", "structure"])
     expect(SETUP.primer).toHaveProperty("mode", "default")
     expect(typeof (SETUP.primer as { text: string }).text).toBe("string")

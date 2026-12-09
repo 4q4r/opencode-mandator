@@ -75,7 +75,7 @@ describe("opt-in — no options: the plugin is completely inert", () => {
     expect(m).toBeNull()
   })
 
-  test("subagent without background:true PASSES (requireBackground false)", async () => {
+  test("subagent without background:true PASSES (the background option is retired — no such guard)", async () => {
     const m = await runTool({
       tool: "subagent",
       sessionID: "sess-inert-bg",

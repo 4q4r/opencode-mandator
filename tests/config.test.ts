@@ -130,7 +130,7 @@ describe("config — resolveOptions resolution semantics", () => {
     expect(problems).toEqual([])
     expect(resolved.dispatch.tools).toEqual([])
     expect(resolved.dispatch.forbiddenAgents).toEqual([])
-    expect(resolved.dispatch.requireBackground).toBe(false)
+    expect("requireBackground" in resolved.dispatch).toBe(false) // retired option — absent from the resolved shape
     expect(resolved.dispatch.requireAgent).toBe(false)
     expect(resolved.skills.mandatory).toEqual([])
     expect(resolved.skills.orchestrator).toEqual([])
@@ -179,7 +179,7 @@ describe("config — resolveOptions resolution semantics", () => {
     expect(resolved.caps.chainMax).toBe(10)
     expect(resolved.caps.identicalMax).toBeNull() // untouched knob stays at its (off) default
     expect(resolved.caps.chainOverrideMarker).toBe("")
-    expect(resolved.dispatch.requireBackground).toBe(false)
+    expect("requireBackground" in resolved.dispatch).toBe(false) // retired option
   })
 
   test("resolved config is deep-frozen", () => {
@@ -281,7 +281,7 @@ describe("config — per-knob override behavior", () => {
     const mTask = await denyMsg({ tool: "task", sessionID: "sess-cfg-dtools", input: { background: true } })
     expect(mTask).not.toBeNull()
     expect(mTask!).toContain("missing a specialized agent type")
-    // 'subagent' is no longer dispatch-shaped: the background ban does not apply to it.
+    // 'subagent' is no longer dispatch-shaped: no dispatch bans apply to it.
     complyAll("sess-cfg-dtools-sub")
     const mSub = await denyMsg({
       tool: "subagent",
@@ -308,18 +308,28 @@ describe("config — per-knob override behavior", () => {
     expect(m3!).toContain("Owner mandate")
   })
 
-  test("dispatch.requireBackground=false makes the background ban inert", async () => {
-    await setupWith({ dispatch: { requireBackground: false } })
-    complyAll("sess-cfg-nobg")
-    const m = await freshDispatch("sess-cfg-nobg", "code-reviewer", GOOD_PROMPT)
-    expect(m).toBeNull() // foreground dispatch passes with the knob off
-    // the ban is really off: background explicitly false also passes
-    const m2 = await denyMsg({
+  test("dispatch.requireBackground is retired: the stale key warns and is ignored, dispatch stays healthy", async () => {
+    const { resolved, problems } = resolveOptions(withSetup({ dispatch: { requireBackground: true } }))
+    expect(problems).toContain(`unknown option key "dispatch.requireBackground" ignored (warning)`)
+    expect("requireBackground" in resolved.dispatch).toBe(false) // absent from the resolved shape
+    expect(resolved.dispatch.problems).toEqual([]) // warning class — never a config break
+    // behavior: the stale key neither resurrects the requirement nor breaks the guard
+    await setupWith({ dispatch: { requireBackground: true } })
+    complyAll("sess-cfg-retiredbg")
+    expect(await freshDispatch("sess-cfg-retiredbg", "code-reviewer", GOOD_PROMPT)).toBeNull()
+    const mForeground = await denyMsg({
       tool: "subagent",
-      sessionID: "sess-cfg-nobg",
+      sessionID: "sess-cfg-retiredbg",
       input: { agent: "trend-researcher", background: false, prompt: `${GOOD_PROMPT} Perspective: novelty.` },
     })
-    expect(m2).toBeNull()
+    expect(mForeground).toBeNull() // background:false no longer denies
+    const mGeneral = await denyMsg({
+      tool: "subagent",
+      sessionID: "sess-cfg-retiredbg-gl",
+      input: { agent: "general", background: true },
+    })
+    expect(mGeneral).not.toBeNull()
+    expect(mGeneral!).toContain("FORBIDDEN") // the remaining dispatch guard is intact
   })
 
   test("dispatch.requireAgent=false disables the agent-missing deny; the general ban still wins", async () => {
@@ -479,27 +489,33 @@ describe("config — per-knob override behavior", () => {
 // guard is inert and the problem surfaces via the config-problems part. Sub-option
 // breakage inside a configured group still CONFIG-ERRORs at the guard's position.
 describe("config — invalid options fail closed per guard (CONFIG-ERROR denies)", () => {
-  test("dispatch.requireBackground invalid → dispatch guard inert + problem recorded (shaping group broken, scope derives from the empty defaults)", async () => {
+  test("dispatch.requireBackground with the former invalid value → unknown-key warning, never a config break", async () => {
     await setupWith({ dispatch: { requireBackground: "yes" } })
-    // the dispatch scope itself is broken → the dispatch guards cover nothing; the
-    // compliant fresh dispatch passes (the bans/structure/breaker never run)
-    complyAll("sess-cfg-badbg")
-    const m = await freshDispatch("sess-cfg-badbg", "code-reviewer", GOOD_PROMPT)
-    expect(m).toBeNull()
-    // the failure is LOUD: the config-problems part names the path
+    // the retired key is an unknown key now: warn + ignore, NOT a shaping failure
+    const { resolved, problems } = resolveOptions(withSetup({ dispatch: { requireBackground: "yes" } }))
+    expect(problems).toContain(`unknown option key "dispatch.requireBackground" ignored (warning)`)
+    expect(resolved.dispatch.problems).toEqual([]) // no CONFIG-ERROR path
+    // the stale key surfaces ONLY as the warning system part (primer + problems)
     const sys: any[] = []
     await hooks["session.context"]({ system: sys, messages: [] })
     expect(sys.length).toBe(2)
     expect(sys[1]!.text).toContain("dispatch.requireBackground")
-    expect(sys[1]!.text).toContain(`got "yes"`)
-    expect(sys[1]!.text).toContain("failing closed")
-    // the gate is a different guard and stays healthy
-    const mShell = await denyMsg({ tool: "shell", sessionID: "sess-cfg-badbg-shell", input: {} })
-    complyAll("sess-cfg-badbg-shell")
-    const mShellOk = await denyMsg({ tool: "shell", sessionID: "sess-cfg-badbg-shell", input: {} })
-    expect(mShell).not.toBeNull() // zero-state shell → normal gate deny (not config-error)
+    expect(sys[1]!.text).toContain("(warning)")
+    expect(sys[1]!.text).not.toContain("failing closed")
+    // the dispatch guard is fully healthy: a compliant fresh dispatch passes,
+    // a general dispatch still denies, and the gate still denies at zero state
+    complyAll("sess-cfg-retiredbg2")
+    expect(await freshDispatch("sess-cfg-retiredbg2", "code-reviewer", GOOD_PROMPT)).toBeNull()
+    const mGeneral = await denyMsg({
+      tool: "subagent",
+      sessionID: "sess-cfg-retiredbg2-gl",
+      input: { agent: "general", background: true },
+    })
+    expect(mGeneral).not.toBeNull()
+    expect(mGeneral!).toContain("FORBIDDEN")
+    const mShell = await denyMsg({ tool: "shell", sessionID: "sess-cfg-retiredbg2-shell", input: {} })
+    expect(mShell).not.toBeNull()
     expect(mShell!).not.toContain("config-error")
-    expect(mShellOk).toBeNull()
   })
 
   test("skills.mandatory invalid → gated calls deny with CONFIG-ERROR naming the path; bans keep precedence", async () => {
@@ -1210,8 +1226,8 @@ describe("config Phase 2 — invalid options fail closed per guard (CONFIG-ERROR
 })
 
 // ============================================================================
-// Flexibility Phase 3 — the presentation groups (+15; 36 total):
-// messages.complianceWarning / generalBan / backgroundBan / agentMissing /
+// Flexibility Phase 3 — the presentation groups (+14; 34 total):
+// messages.complianceWarning / generalBan / agentMissing /
 // gateMissing / structureFail / memoryMandateFail / memoryOverwriteFail /
 // identicalLoopFail / chainCapFail / mcpSkillFail / mcpSkillHints /
 // descriptionHint + primer.mode / primer.text.
@@ -1244,7 +1260,7 @@ describe("config Phase 3 — resolveOptions: messages/primer resolution semantic
     expect(problems).toEqual([])
     expect(resolved.messages.complianceWarning).toBe(DEFAULTS.messages.complianceWarning)
     expect(resolved.messages.generalBan).toBe(DEFAULTS.messages.generalBan)
-    expect(resolved.messages.backgroundBan).toBe(DEFAULTS.messages.backgroundBan)
+    expect("backgroundBan" in resolved.messages).toBe(false) // retired option — absent from the resolved shape
     expect(resolved.messages.agentMissing).toBe(DEFAULTS.messages.agentMissing)
     expect(resolved.messages.gateMissing).toBe(DEFAULTS.messages.gateMissing)
     expect(resolved.messages.structureFail).toBe(DEFAULTS.messages.structureFail)
@@ -1308,9 +1324,9 @@ describe("config Phase 3 — resolveOptions: messages/primer resolution semantic
       a.resolved.messages.problems.some((p) => p.startsWith("messages.generalBan must be a string")),
     ).toBeTrue()
     expect(a.resolved.messages.generalBan).toBe(DEFAULTS.messages.generalBan)
-    const b = resolveOptions({ messages: { backgroundBan: "" } })
+    const b = resolveOptions({ messages: { agentMissing: "" } })
     expect(b.problems).toEqual([]) // "" is a valid template (renders the generic line when the guard fires)
-    expect(b.resolved.messages.backgroundBan).toBe("")
+    expect(b.resolved.messages.agentMissing).toBe("")
     // enforcement is untouched either way (presentation domain)
     expect(a.resolved.dispatch.problems).toEqual([])
     expect(b.resolved.dispatch.problems).toEqual([])
@@ -1531,23 +1547,12 @@ describe("config Phase 3 — per-template deny rendering + primer modes (end-to-
     )
   })
 
-  test("backgroundBan + agentMissing overrides render on their own deny sites", async () => {
-    await setupWith({
-      messages: {
-        backgroundBan: "FOREGROUND DENIED. Use background:true.",
-        agentMissing: "NO AGENT GIVEN. Pick one.",
-      },
-    })
-    const mBg = await denyMsg({
-      tool: "subagent",
-      sessionID: "sess-p3-bgb",
-      input: { agent: "code-reviewer", background: false },
-    })
-    expect(mBg).toBe("FOREGROUND DENIED. Use background:true." + FIXTURE_TRAILER)
+  test("agentMissing override renders on its own deny site", async () => {
+    await setupWith({ messages: { agentMissing: "NO AGENT GIVEN. Pick one." } })
     const mAgent = await denyMsg({
       tool: "subagent",
       sessionID: "sess-p3-agent",
-      input: { background: true, prompt: GOOD_PROMPT },
+      input: { background: false, prompt: GOOD_PROMPT }, // no agent; background is retired and irrelevant
     })
     expect(mAgent).toBe("NO AGENT GIVEN. Pick one." + FIXTURE_TRAILER)
   })

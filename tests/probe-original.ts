@@ -192,11 +192,9 @@ check(
   msg !== null && msg.includes('skill "brainstorming"') && msg.includes("read of ~/.config/opencode/MEMORY.md"),
 )
 
-// general/background still win on subagent at zero state (third session)
+// general still wins on subagent at zero state (third session)
 msg = await denyMsg({ tool: "subagent", sessionID: "sess-3", input: { agent: "general", background: true } })
 check("general ban message still wins at zero state", msg !== null && msg.includes("FORBIDDEN"))
-msg = await denyMsg({ tool: "subagent", sessionID: "sess-3", input: { agent: "code-reviewer", background: false } })
-check("background message still wins (before gate)", msg !== null && msg.includes("background:true"))
 
 // kill switch
 process.env.OPENCODE_ENFORCE_OFF = "1"
@@ -212,7 +210,7 @@ delete process.env.OPENCODE_ENFORCE_OFF
 // layer 4 intact
 check(
   "subagent description still extended",
-  transformed!.subagent.description.includes("FORBIDDEN") && transformed!.subagent.description.includes("background:true"),
+  transformed!.subagent.description.includes("FORBIDDEN") && !transformed!.subagent.description.includes("background"),
 )
 
 // primer: 12 bullets, both gate lines

@@ -240,7 +240,7 @@ describe("dispatch-policy — port of the wave3-a2 probe suite (gate extensions 
     expect(msg!).toContain("read of ~/.config/opencode/MEMORY.md")
   })
 
-  // --- general/background still win on subagent at zero state (third session) ---
+  // --- general ban still wins on subagent at zero state (third session) ---
   test("general ban message still wins at zero state", async () => {
     const msg = await denyMsg({ tool: "subagent", sessionID: "sess-3", input: { agent: "general", background: true } })
     expect(msg).not.toBeNull()
@@ -248,10 +248,11 @@ describe("dispatch-policy — port of the wave3-a2 probe suite (gate extensions 
     expect(msg!).toContain("COMPLIANCE WARNING")
   })
 
-  test("background message still wins (before gate)", async () => {
+  test("zero-state specialized dispatch reaches the gate (background ban retired)", async () => {
     const msg = await denyMsg({ tool: "subagent", sessionID: "sess-3", input: { agent: "code-reviewer", background: false } })
     expect(msg).not.toBeNull()
-    expect(msg!).toContain("background:true")
+    expect(msg!).toContain("Owner mandate") // the skill/memory gate, not a background deny
+    expect(msg!).toContain('skill "brainstorming"')
     expect(msg!).toContain("COMPLIANCE WARNING")
   })
 
@@ -277,10 +278,10 @@ describe("dispatch-policy — port of the wave3-a2 probe suite (gate extensions 
     expect(pass).toBeTrue()
   })
 
-  // --- layer 4 intact ---
-  test("subagent description still extended", () => {
+  // --- layer 4 intact (the retired background claim is gone from the hint) ---
+  test("subagent description still extended without the retired background claim", () => {
     expect(transformed!.subagent.description).toContain("FORBIDDEN")
-    expect(transformed!.subagent.description).toContain("background:true")
+    expect(transformed!.subagent.description).not.toContain("background")
   })
 
   // --- primer: 13 bullets (v2), both gate lines + v2 content assertions ---
