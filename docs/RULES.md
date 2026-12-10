@@ -81,6 +81,7 @@ row below is active only while its option makes the guard meaningful (§6.1 tabl
 | 9 | `subagent` continuation of the same child session within one parent session, count passing 6 | Never allowed from the 7th continuation of the same child — 6 pass (increment-then-check on continuations that reach the check; denials by earlier gates never increment — cap denials and overrides do); a continuation prompt carrying `[chain-cap-override] <reason>` may pass beyond the cap — see "ext 6 wave" below |
 | 10 | Gated MCP tool starting with a skill-requirement prefix — `context7*` / `adb_mcp*` (ext 7.1, prefix match on the flat `<server>_<tool>` name; these are the CONFIGURED prefix entries) | `skill` for the mapped skill: `context7*` → **context7-mcp**, `adb_mcp*` → **adb-mcp**. Honest note (v2.3.2 live probe, PR #21): this row's live enforcement is currently VACUOUS — the `context7` entry cannot fire while context7-mcp is mandatory (row 1 gates every gated call on it first; kept for message specificity + future-proofing if the mandatory set ever changes), and the canonical `adb_mcp` prefix does NOT match the `adb-mcp` server's real flat names (`adb-mcp_<tool>`, hyphen kept) — adding the `adb-mcp` alias is a deliberately deferred config-only follow-up (D-I6). Deliberately no mappings for zai-mcp-server / cloakbrowser / stitch / ssh-any / circumvention-corpus — no related skills exist (docs/BACKLOG.md) |
 | 11 | Tool call matching `gates.argumentRules` (canonical: `cloakbrowser_cloak_launch`) | The named input field must STRICTLY equal the configured scalar — exact tool name, no coercion or substring, no session prerequisites. A mismatch denies immediately; invalid rules fail closed (§6.3) |
+| 12 | `subagent` call from a positively identified leaf session | Never allowed when `gates.leafDispatch` is true (shipping default). Identification: `session.get(sessionID)` → non-empty `parentID` (primary), or a child session id recorded from a completed `subagent` result (fallback); an unidentified session is never denied. Continuations from a leaf are denied too — a leaf must not dispatch at all. PR-9 `probe-profile.sh` owns live proof; PR-8 claims unit-level behavior only |
 
 Rationale (owner decision 2026-10-24): **prompt-engineering-patterns** is mandated on the
 dispatch path because dispatch briefs (subagent prompts) and agent-MCP prompts are prompts —
@@ -119,7 +120,8 @@ Exemptions (by design — don't block commands where free text cannot or should 
   lives in the session DB); no live Stitch calls existed at implementation time — a rename
   would silently disable the check (same degradation as the tool-description hint).
 
-Ordering: bans (incl. rows 3 and 7) → skill/memory gate → MCP→skill gate (row 10) →
+Ordering: bans (incl. rows 3 and 7) → leaf-dispatch deny (row 12) → skill/memory gate →
+MCP→skill gate (row 10) →
 structure check → memory-mandate check → per-path counter — identical-dispatch breaker on
 the fresh path (row 8), continuation-chain cap on continuations (row 9). Compliance first —
 load the skill, then the brief is validated, then its memory mandate is verified, and only
@@ -229,6 +231,8 @@ the procedural one.
 | 8 | Continuation chain of one child passing 6 in one session, no valid override marker (§2 row 9) | `DENIED by dispatch-policy plugin: this child-session continuation chain reached <N> continuations in one session (cap 6) — persistent-worker pumping of one child session is the anti-pattern the owner bans (2026-09-20; PR97/PR111). Start a FRESH agent instead and hand off state via a git branch + a structured brief. To continue once beyond the cap deliberately, add [chain-cap-override] <reason> to the continuation prompt, then re-run this exact call.` + trailer — here the re-run advice IS valid: the re-run carries the added marker, and this one dispatch then passes (the counter still increments). `<N>` is the live per-(parent, child) count; the first deny fires at N = 7 |
 | 9 | Gated MCP tool matching a skill-requirement prefix with the mapped skill not loaded, at a base-complete session (§2 row 10) | `DENIED by dispatch-policy plugin: MCP tool "<tool>" requires its skill first. Invoke `skill` with id "<skill>" — it defines the correct usage of this server's tools (<hint>) — then re-run this exact call.` + trailer — `<hint>` is per skill: context7-mcp → `for context7: resolve-library-id before query-docs`; adb-mcp → `for adb-mcp: read the accessibility tree before tapping`; unknown skill → `load it before driving this server`. At zero state this message never fires: the row-2 base deny keeps precedence (it already lists `skill "context7-mcp"`) |
 | 10 | Argument-locked tool call whose named field does not strictly equal the configured value (§2 row 11) | `DENIED by dispatch-policy plugin: tool "<tool>" requires <field>=<expected> (owner mandate). Set the argument and re-run this exact call.` + trailer — `<expected>` is `String(equals)`; the received value is deliberately never echoed. The canonical lock: `cloakbrowser_cloak_launch` requires `humanize=true` and `human_preset=careful` |
+| 11 | `subagent` call from an identified leaf session (§2 row 12) | `DENIED by dispatch-policy plugin: a leaf must not dispatch; return NEEDS_CONTEXT to the controller.` + trailer — composed in code; there is no `messages.*` option for it |
+| 12 | `Memory` block path outside/traversal (§6.5) | `DENIED by dispatch-policy plugin: Memory path <p> is outside the configured memory tree.` + trailer — `<p>` is the supplied entry verbatim; inline-excerpt entries are never path-checked | |
 
 Shared trailer (verbatim, appended to every deny message **except row 7** — the
 identical-dispatch breaker deny is final for identical resends and deliberately omits both
@@ -308,7 +312,7 @@ VALID and make the plugin completely INERT — no gates, no denies, no primer in
 no description hint, no config problems. Enforcement exists ONLY via explicit
 configuration. The canonical owner setup (the pre-flip defaults plus the post-flip
 deltas — currently `patch` added to the gated tool set and the dead background option
-retired: all 44 option values including the message templates, the COMPLIANCE_WARNING
+retired: all 45 option values including the message templates, the COMPLIANCE_WARNING
 trailer, the PRIMER text, and the A0 monolith defaults) lives in
 [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
@@ -333,6 +337,7 @@ Every guard runs ONLY when its configuration makes it meaningful:
 | 12 | Primer injection | resolved `primer.text` non-empty |
 | 13 | Description hint | `dispatch.tools` non-empty AND `messages.descriptionHint` non-empty |
 | 14 | Argument-equality locks | `gates.argumentRules` non-empty; invalid entries fail closed (recoverable targets CONFIG-ERROR, non-array denies every call) |
+| 15 | Leaf-dispatch deny | `gates.leafDispatch: true` AND the calling session is positively identified as a leaf (parent metadata primary, recorded child ids fallback); unidentified sessions are never denied |
 
 CONFIG-ERROR denies remain hardcoded (they report the config itself — never
 configurable). A firing guard whose deny template is `""` still DENIES: the text falls
@@ -380,18 +385,19 @@ back to the hardcoded generic line (§3).
   `scripts/probe-options.sh` for the end-to-end options probe (activation-class
   evidence). Live install untouched.
 
-### 6.2 Option table (44 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (45 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
 behavior tables describe. Any of them can be overridden per install.
 
-Count truth: the CURRENT authoritative count is **44 options in 11 groups** — owned by
-the fixture and asserted by `tests/setup-parity.test.ts` (11 groups / 44 option values,
+Count truth: the CURRENT authoritative count is **45 options in 11 groups** — owned by
+the fixture and asserted by `tests/setup-parity.test.ts` (11 groups / 45 option values,
 counting the six `profiles.*` leaves through their two sections). P1-1 (PR-7) added the
-eight `profiles` / `monolith` / `cache` options in this table. The table's ordinals run
-1–44 with the historical holes (rows 3 and 24) plus the `11b` / `32b` rows added with
-the option (P0-8); count the rows, not the ordinals. Plan **targets** (explicitly not
+eight `profiles` / `monolith` / `cache` options in this table; P1-2 (PR-8) added
+`gates.leafDispatch` (row 11c). The table's ordinals run 1–44 with the historical holes
+(rows 3 and 24) plus the `11b` / `11c` / `32b` rows added with their options; count the
+rows, not the ordinals. Plan **targets** (explicitly not
 current state): P1 **51 in 11**; P2 **51 in 11**. The historical
 36-options-in-7-groups and 36-options-in-8-groups figures are superseded.
 
@@ -408,6 +414,7 @@ current state): P1 **51 in 11**; P2 **51 in 11**. The historical
 | 10 | `gates.readTargets` | `Array<{key, suffix}>` | 3 entries (memory → `.config/opencode/MEMORY.md`; workflow → `…/topics/workflow.md`; workflow-git-pr → `…/topics/workflow-git-pr.md`) | Which `read` calls count as compliance (suffix match after `~`-expansion, absolute and `~/` forms both kept) and what the gates demand: the **`memory` key** is the base-gate read, every **other key** is demanded on the dispatch path; `[]` = valid, the read prerequisite is inert |
 | 11 | `gates.memoryMandatePattern` | `string` (regex source, flags `iu`) | `"(MEMORY\\.md\|memory/(topics\|projects)\|global memory)"` | The ext-6.1 fresh-brief keyword check (compiled at setup, never per call); `""` (the built-in default) = the check is off. The canonical pattern is English-only; the `u` flag keeps custom Unicode sources possible (`\p{L}` for Cyrillic). An invalid/uncompilable source fails **only the memory-mandate check** closed (its own CONFIG-ERROR) |
 | 11b | `gates.argumentRules` | `Array<{tool, field, equals}>` | 2 entries (`cloakbrowser_cloak_launch`: `humanize=true`, `human_preset="careful"`) | Deterministic argument-equality locks: exact tool match + strict (non-coerced) equality on the named input field; a mismatch denies BEFORE bans/gates with `messages.argumentRuleFail`. `[]` = guard off. Non-empty string `tool`/`field` + a string/number/boolean `equals` required; duplicate `(tool, field)` pairs are invalid. An invalid list fails closed: recoverable targets get a CONFIG-ERROR, a non-array value denies every call; the deny never names the received value |
+| 11c | `gates.leafDispatch` | `boolean` | `true` | P1-2: deny a `subagent` call from a positively identified leaf session (parent metadata, fallback recorded child session ids); unidentified sessions are never denied. Invalid ⇒ effective `true` + problem (fail-closed) |
 | 12 | `structure.blocks` | `Record<key, {name, pattern}>` | Nine entries: five strict canonical keys (`role`/`task`/`context`/`constraints`/`output`, names `Role`…`Output format`, patterns anchored `(?:^\|\n)Header:`) + four tolerant Stitch keys (`stitch_task`/`stitch_context`/`stitch_constraints`/`stitch_output`) | The block vocabulary + matchers (pattern = regex source, compiled with flag `i`; strict patterns rely on `(?:\^\|\n)` because there is no `m` flag); the record is **replaced wholesale**, not merged. An invalid regex source or entry shape fails the structure guard closed with a CONFIG-ERROR naming `structure.blocks.<key>[.pattern]` |
 | 13 | `structure.subagentProfile` | `key[]` (order = deny-message order) | `["role","task","context","constraints","output"]` | The fresh-dispatch block profile; `[]` = valid, fresh dispatches un-checked. **Cross-validated**: a key not present in `structure.blocks` ⇒ structure guard fails closed, CONFIG-ERROR naming `structure.subagentProfile` |
 | 14 | `structure.stitchProfile` | `key[]` | `["stitch_task","stitch_context","stitch_constraints","stitch_output"]` | The MCP (Stitch) profile — no Role; it references the tolerant `stitch_*` keys so the Stitch floor stays 4-key. Same cross-validation rule against `structure.blocks` (names `structure.stitchProfile`) |
@@ -436,9 +443,9 @@ current state): P1 **51 in 11**; P2 **51 in 11**. The historical
 | 37 | `profiles.orchestrator.card` | `boolean` | `false` | Adds the orchestrator profile block after the common card in `prepend` mode. A structural/type/value problem in `profiles.*` degrades the monolith to the common card only plus a trailing config problem (warn-class, never a deny); an unknown nested key only warns (ignored, known siblings stay effective) and never degrades |
 | 38 | `profiles.orchestrator.skills` | `boolean` | `false` | Adds the bodies of `skills.mandatory` + `skills.orchestrator` from `~/.config/opencode/skills/<id>/SKILL.md`; a missing/unreadable body or unknown skill id ⇒ common card only + trailing problem |
 | 39 | `profiles.orchestrator.memory` | `boolean` | `false` | Adds `paths.memoryIndex`, then `paths.memoryTree + "/topics/workflow.md"` and `workflow-git-pr.md`; an empty configured path or unreadable file ⇒ common card only + trailing problem |
-| 40 | `profiles.subagent.card` | `boolean` | `false` | Resolved and validated; the leaf block is NOT assembled or injected until P1-2 |
-| 41 | `profiles.subagent.baseSkills` | `string[]` | `[]` | Resolved and validated; inert until P1-2 |
-| 42 | `profiles.subagent.memoryFromBrief` | `boolean` | `true` | Resolved and validated; inert until P1-2 |
+| 40 | `profiles.subagent.card` | `boolean` | `false` | When true AND `gates.leafDispatch` is true, assembles the cached leaf monolith (common card + leaf profile + sorted skill catalog + `baseSkills` bodies, with every `skills.mandatory` / `skills.orchestrator` id filtered out); selected per session by the leaf identification helper. Unreadable input degrades to the common card + one trailing problem. A0 (`append`) reads no artifact |
+| 41 | `profiles.subagent.baseSkills` | `string[]` | `[]` | Extra leaf skill bodies (after the mandatory/orchestrator filter); an unreadable/invalid id degrades the leaf profile to the common card + trailing problem |
+| 42 | `profiles.subagent.memoryFromBrief` | `boolean` | `true` | Parses the brief's optional `Memory` block: `~/...` or memory-tree path lines are read and appended; inline excerpts pass through; traversal/outside-tree denies; `false` ignores the block entirely (no reads, no validation) |
 | 43 | `monolith.position` | `"append" \| "prepend"` | `"append"` | `append` = legacy `primer.text` push only, no common card, no cache field (A0, byte-identical to pre-PR-7). `prepend` = exactly one assembled text part unshifted at `event.system[0]` (A1/A2), `primer.text` suppressed, `cache:{type:"ephemeral",ttl:CFG.cache.ttl}`. Invalid ⇒ `"append"` + problem |
 | 44 | `cache.ttl` | `"5m" \| "1h"` | `"5m"` | The ephemeral cache TTL on the prepended monolith part only; config-problem parts never carry a cache field. Invalid ⇒ `"5m"` + problem |
 
@@ -580,6 +587,7 @@ the text and a runtime mismatch never rejects a request.
 | **A0** | `"append"` (default) | `[primer.text]` then the config-problems part when any problem exists | none |
 | **A1** | `"prepend"` with `profiles.orchestrator.*` all `false` | `[common card]` then config problems | `{type:"ephemeral", ttl:"5m"}` (or `"1h"`) on the card part only |
 | **A2** | `"prepend"` with orchestrator toggles on | `[common card → orchestrator block → skill bodies → memory files → brief template]` then config problems | same |
+| **A2-leaf** | `"prepend"` with `profiles.subagent.card:true` and `gates.leafDispatch:true` | `[common card → leaf profile → sorted available-skill catalog → base-skill bodies]` then config problems; selected only for an identified leaf session | same |
 
 Assembly rules:
 
@@ -601,9 +609,24 @@ Assembly rules:
 - The `cache` hint is the OpenCode system-part field
   `{type:"ephemeral", ttl}`; `cache.ttl` accepts `"5m"` (default) or `"1h"`.
   Config-problem parts are unsynced (no `cache`) and always come after the monolith.
-- **Leaf staged for P1-2**: `profiles.subagent.*` resolve and validate, but the leaf
-  block (`gate-card/leaf-profile-v2.txt`) is not assembled or injected — no
-  `event.system` part of this release may contain leaf bytes.
+- **Leaf monolith (P1-2)**: assembled once at setup only when
+  `monolith.position:"prepend"`, `profiles.subagent.card` and `gates.leafDispatch` are
+  all true; the context hook selects it per session via the same identification helper
+  (parent metadata primary, recorded child ids fallback; an unidentified session gets
+  the orchestrator monolith). The catalog is the deterministic sorted list of
+  directories under `~/.config/opencode/skills`; `profiles.subagent.baseSkills` bodies
+  are appended after filtering out every id in `skills.mandatory` /
+  `skills.orchestrator` — process-skill bodies are never injected into a leaf. `Memory`
+  block contents are appended to the dispatch prompt, never to the cached monolith.
+- **Memory from the brief (P1-2)**: when `profiles.subagent.memoryFromBrief` is true and
+  `paths.memoryTree` is non-empty, a subagent prompt may carry a `Memory (optional):` or
+  `Memory:` block at column 0. The block ends at the next gated header (`Role:`,
+  `Task:`, `Context:`, `Constraints:`, `Output format:`) or at EOF. Each non-empty
+  non-`#` entry that starts with `~/` or with the configured tree is a path: it must
+  resolve under the tree (no `..` segment; the tree root itself is not a file) or the
+  dispatch is denied with the §3 row-12 wording; an unreadable in-tree file produces a
+  text warning and is skipped. Every other entry is an inline excerpt, passed through
+  untouched. An empty or absent block is a no-op; `false` ignores the block entirely.
 - No dynamic token (date, session/parent id, model/provider id, cwd/project/git,
   request id, quota, task text, config problems) is ever placed inside the cached
   monolith text; the artifacts are a closed vocabulary verified by tests.

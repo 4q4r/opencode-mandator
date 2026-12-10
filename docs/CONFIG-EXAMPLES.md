@@ -68,7 +68,8 @@ with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
             { "key": "workflow", "suffix": ".config/opencode/memory/topics/workflow.md" },
             { "key": "workflow-git-pr", "suffix": ".config/opencode/memory/topics/workflow-git-pr.md" }
           ],
-          "memoryMandatePattern": "(MEMORY\\.md|memory/(topics|projects)|global memory)"
+          "memoryMandatePattern": "(MEMORY\\.md|memory/(topics|projects)|global memory)",
+          "leafDispatch": true
         },
         "structure": {
           "blocks": { "…nine {name, pattern} entries (five strict line-start headers + four tolerant stitch_* keys) — verbatim in the fixture…" : "…" },
@@ -105,7 +106,7 @@ Notes:
 - `primer.mode: "default"` + a configured `primer.text` is effective post-flip: the
   default mode injects the configured text (there is no shipped primer anymore).
 - Every unspecified key would stay at its built-in default — which is OFF; that is
-  why the canonical setup spells out all 44 values. The `monolith` / `cache` /
+  why the canonical setup spells out all 45 values. The `monolith` / `cache` /
   `profiles` values shown are the A0 defaults: `append` keeps the legacy primer path,
   so the canonical setup's live behavior is unchanged until the monolith is enabled.
 - `gates.argumentRules` locks exact tool arguments with strict equality (no coercion,
@@ -113,6 +114,10 @@ Notes:
   `humanize: true` and `human_preset: "careful"`. Invalid rules fail closed (the named
   tools CONFIG-ERROR; a non-array value denies every call), and the deny never echoes
   the received value.
+- `gates.leafDispatch` (shipping default `true`) denies a `subagent` call made from a
+  positively identified leaf session; with `profiles.subagent.card: true` it also
+  enables the leaf monolith (common card + leaf profile + sorted skill catalog +
+  `baseSkills` bodies). Supplied memory comes only from the brief's optional block.
 - Invalid entries degrade per [`RULES.md` §6.3](RULES.md): enforcement options fail
   that guard closed with a CONFIG-ERROR where the guard is reachable; every problem
   (enforcement pools included) surfaces via the config-problems system part.

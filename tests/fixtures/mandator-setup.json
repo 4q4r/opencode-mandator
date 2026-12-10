@@ -71,7 +71,8 @@
         "suffix": ".config/opencode/memory/topics/workflow-git-pr.md"
       }
     ],
-    "memoryMandatePattern": "(MEMORY\\.md|memory/(topics|projects)|global memory)"
+    "memoryMandatePattern": "(MEMORY\\.md|memory/(topics|projects)|global memory)",
+    "leafDispatch": true
   },
   "structure": {
     "blocks": {

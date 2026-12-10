@@ -3,14 +3,14 @@
 // Covers the frozen v2 artifacts, A0 append parity, A1 common-card-only, the A2
 // orchestrator composition (card/skills/memory/template), cache hints, profile
 // degradation (common card only + trailing problem), determinism/no duplicate parts,
-// and the leaf-never-injected proof. The "capture" test drives the real plugin context
+// and the per-session leaf-monolith selection (P1-2 keeps leaf bytes out of orchestrator sessions). The "capture" test drives the real plugin context
 // hook with a standalone v2.3.2-style event — the PR's live-probe substitute.
 import { describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import plugin, { _testRead } from "../src/dispatch-policy.ts"
+import plugin, { _testReaddir, _testRead } from "../src/dispatch-policy.ts"
 import { MONOLITH_SHA256, MONOLITH_VERSION, PLUGIN_VERSION } from "../src/version.ts"
 import { resolveOptions } from "../src/config.ts"
 
@@ -41,7 +41,10 @@ const joinSections = (parts: readonly string[]): string =>
 
 type Hook = (event: any) => any
 
-function makeCtx(options: unknown): { ctx: any; hooks: Record<string, Hook> } {
+function makeCtx(
+  options: unknown,
+  getSession?: (input: { sessionID: string }) => Promise<{ id?: string; parentID?: string }>,
+): { ctx: any; hooks: Record<string, Hook> } {
   const hooks: Record<string, Hook> = {}
   const ctx: any = {
     options,
@@ -57,22 +60,26 @@ function makeCtx(options: unknown): { ctx: any; hooks: Record<string, Hook> } {
       hook: async (name: string, cb: Hook) => {
         hooks[`session.${name}`] = cb
       },
+      ...(getSession ? { get: getSession } : {}),
     },
   }
   return { ctx, hooks }
 }
 
-async function contextHook(options: unknown): Promise<Hook> {
-  const { ctx, hooks } = makeCtx(options)
+async function contextHook(
+  options: unknown,
+  getSession?: (input: { sessionID: string }) => Promise<{ id?: string; parentID?: string }>,
+): Promise<Hook> {
+  const { ctx, hooks } = makeCtx(options, getSession)
   await plugin.setup(ctx)
   const hook = hooks["session.context"]
   if (!hook) throw new Error("session.context hook was not registered")
   return hook
 }
 
-function run(hook: Hook, system: any[] = []): any[] {
-  const event = { system }
-  hook(event)
+async function run(hook: Hook, system: any[] = [], sessionID?: string): Promise<any[]> {
+  const event = { system, ...(sessionID === undefined ? {} : { sessionID }) }
+  await hook(event)
   return event.system
 }
 
@@ -100,6 +107,21 @@ function stubReads(overrides: Record<string, string>): ReadStub {
   _testRead.fn = text
   return { seen, text, restore: () => { _testRead.fn = original } }
 }
+
+type ReaddirStub = { calls: string[]; restore: () => void }
+
+function stubReaddir(ids: readonly string[] | (() => string[])): ReaddirStub {
+  const original = _testReaddir.fn
+  const calls: string[] = []
+  _testReaddir.fn = (p: string): string[] => {
+    calls.push(p)
+    return typeof ids === "function" ? ids() : [...ids]
+  }
+  return { calls, restore: () => { _testReaddir.fn = original } }
+}
+
+const leafSession = async (input: { sessionID: string }) =>
+  input.sessionID === "sess-leaf" ? { id: input.sessionID, parentID: "ses-parent" } : { id: input.sessionID }
 
 const FULL_OVERRIDES = {
   "skills/brainstorming/SKILL.md": "SKILL-BRAINSTORMING\n\n",
@@ -174,12 +196,12 @@ describe("A0 — append keeps the legacy primer path byte-identical", () => {
     try {
       const hook = await contextHook({ primer: { mode: "default", text: "PRIMER-A0" } })
       expect(stub.seen).toEqual([])
-      const first = run(hook)
+      const first = await run(hook)
       expect(first).toEqual([{ type: "text", text: "PRIMER-A0" }])
       expect(first[0]).not.toHaveProperty("cache")
       expect(first.some((part) => part.text === CARD)).toBeFalse()
 
-      const second = run(hook)
+      const second = await run(hook)
       expect(second).toEqual(first)
       expect(stub.seen).toEqual([])
     } finally {
@@ -192,7 +214,7 @@ describe("A0 — append keeps the legacy primer path byte-identical", () => {
       primer: { mode: "default", text: "PRIMER-A0" },
       cache: { ttl: "2h" },
     })
-    const system = run(hook)
+    const system = await run(hook)
     expect(system).toHaveLength(2)
     expect(system[0]).toEqual({ type: "text", text: "PRIMER-A0" })
     expect(system[1].text).toStartWith("dispatch-policy config problems: ")
@@ -207,7 +229,7 @@ describe("A1 — prepend emits the common card only", () => {
       primer: { mode: "default", text: "MUST-NOT-APPEAR" },
       monolith: { position: "prepend" },
     })
-    const system = run(hook)
+    const system = await run(hook)
     expect(system).toHaveLength(1)
     expect(system[0]).toEqual({
       type: "text",
@@ -222,8 +244,8 @@ describe("A1 — prepend emits the common card only", () => {
     const stub = stubReads({})
     try {
       const hook = await contextHook({ monolith: { position: "prepend" } })
-      const first = run(hook)
-      const second = run(hook)
+      const first = await run(hook)
+      const second = await run(hook)
       expect(stub.seen).toEqual([CARD_FILE])
       expect(first).toEqual(second)
       expect(first).toHaveLength(1)
@@ -239,7 +261,7 @@ describe("A2 — orchestrator composition", () => {
     const stub = stubReads(FULL_OVERRIDES)
     try {
       const hook = await contextHook(A2_OPTIONS)
-      const system = run(hook)
+      const system = await run(hook)
       const expected = joinSections([
         CARD,
         ORCH,
@@ -300,7 +322,7 @@ describe("A2 — orchestrator composition", () => {
           profiles: item.profiles,
           monolith: { position: "prepend" },
         })
-        const system = run(hook)
+        const system = await run(hook)
         expect(system).toHaveLength(1)
         expect(system[0].text).toBe(joinSections(item.expected as readonly string[]))
         for (const absent of item.absent) {
@@ -312,24 +334,132 @@ describe("A2 — orchestrator composition", () => {
     }
   })
 
-  test("subagent toggles are inert and the leaf block is never injected or read", async () => {
+  test("an orchestrator-only session never assembles the leaf profile", async () => {
     const stub = stubReads(FULL_OVERRIDES)
+    const dir = stubReaddir(["alpha"])
     try {
       const hook = await contextHook({
-        profiles: {
-          orchestrator: { card: false, skills: false, memory: false },
-          subagent: { card: true, baseSkills: ["grilling"], memoryFromBrief: false },
-        },
+        profiles: { orchestrator: { card: false, skills: false, memory: false } },
         monolith: { position: "prepend" },
       })
-      const system = run(hook)
+      const system = await run(hook)
       expect(system).toHaveLength(1)
       expect(system[0].text).toBe(CARD)
       expect(system[0].text).not.toContain(LEAF.split("\n")[0])
-      expect(system[0].text).not.toContain(LEAF.split("\n")[1])
       expect(stub.seen).toEqual([CARD_FILE])
+      expect(dir.calls).toEqual([])
     } finally {
       stub.restore()
+      dir.restore()
+    }
+  })
+})
+
+describe("P1-2 — leaf monolith", () => {
+  const LEAF_OPTIONS = {
+    skills: { mandatory: ["brainstorming"], orchestrator: ["grilling"] },
+    profiles: {
+      subagent: {
+        card: true,
+        baseSkills: ["domain-skill", "brainstorming"],
+        memoryFromBrief: true,
+      },
+    },
+    monolith: { position: "prepend" },
+  }
+
+  test("leaf session gets common + leaf card + sorted catalog + base-skill bodies; process bodies excluded", async () => {
+    const stub = stubReads({
+      "skills/domain-skill/SKILL.md": "SKILL-DOMAIN\n",
+      "skills/brainstorming/SKILL.md": "SKILL-BRAINSTORMING\n",
+      "skills/grilling/SKILL.md": "SKILL-GRILLING\n",
+    })
+    const dir = stubReaddir(["zeta", "brainstorming", "alpha", "domain-skill"])
+    try {
+      const hook = await contextHook(LEAF_OPTIONS, leafSession)
+      const system = await run(hook, [], "sess-leaf")
+      expect(system).toHaveLength(1)
+      const expected = joinSections([
+        CARD,
+        LEAF,
+        "Available skills: alpha, brainstorming, domain-skill, zeta",
+        "SKILL-DOMAIN\n",
+      ])
+      expect(system[0].text).toBe(expected)
+      expect(system[0].cache).toEqual({ type: "ephemeral", ttl: "5m" })
+      expect(system[0].text).not.toContain("SKILL-BRAINSTORMING")
+      expect(system[0].text).not.toContain("SKILL-GRILLING")
+      expect(system[0].text).not.toContain(ORCH)
+      expect(system[0].text).not.toContain(TEMPLATE)
+      // Determinism: a second request reuses the cached assembly byte-identically and
+      // performs no additional read or directory scan.
+      const second = await run(hook, [], "sess-leaf")
+      expect(second).toEqual(system)
+      expect(stub.seen).toEqual([
+        CARD_FILE,
+        LEAF_FILE,
+        path.join(os.homedir(), ".config", "opencode", "skills", "domain-skill", "SKILL.md"),
+      ])
+      expect(dir.calls).toEqual([path.join(os.homedir(), ".config", "opencode", "skills")])
+    } finally {
+      stub.restore()
+      dir.restore()
+    }
+  })
+
+  test("an orchestrator session in the same process still gets the orchestrator monolith", async () => {
+    const stub = stubReads({})
+    const dir = stubReaddir(["alpha"])
+    try {
+      const hook = await contextHook(LEAF_OPTIONS, leafSession)
+      const system = await run(hook, [], "sess-orch")
+      expect(system).toHaveLength(1)
+      expect(system[0].text).toBe(CARD)
+    } finally {
+      stub.restore()
+      dir.restore()
+    }
+  })
+
+  test("gates.leafDispatch:false disables leaf assembly (no leaf read)", async () => {
+    const stub = stubReads({})
+    const dir = stubReaddir(["alpha"])
+    try {
+      const hook = await contextHook(
+        { ...LEAF_OPTIONS, gates: { leafDispatch: false } },
+        leafSession,
+      )
+      const system = await run(hook, [], "sess-leaf")
+      expect(system).toHaveLength(1)
+      expect(system[0].text).toBe(CARD)
+      expect(stub.seen).toEqual([CARD_FILE])
+      expect(dir.calls).toEqual([])
+    } finally {
+      stub.restore()
+      dir.restore()
+    }
+  })
+
+  test("an unreadable leaf artifact degrades to the common card + one trailing problem", async () => {
+    const original = _testRead.fn
+    _testRead.fn = (file: string | URL): string => {
+      const p = typeof file === "string" ? file : file.pathname
+      if (p.endsWith("gate-card/common-card-v2.txt")) return CARD
+      if (p.endsWith("gate-card/leaf-profile-v2.txt")) throw new Error("ENOENT: simulated leaf")
+      throw new Error(`unexpected read: ${p}`)
+    }
+    const dir = stubReaddir(["alpha"])
+    try {
+      const hook = await contextHook(LEAF_OPTIONS, leafSession)
+      const system = await run(hook, [], "sess-leaf")
+      expect(system).toHaveLength(2)
+      expect(system[0]).toEqual({ type: "text", text: CARD, cache: { type: "ephemeral", ttl: "5m" } })
+      expect(system[1].text).toContain("leaf")
+      expect(system[1].text).toContain("degraded to the common card only")
+      expect(system[1]).not.toHaveProperty("cache")
+    } finally {
+      _testRead.fn = original
+      dir.restore()
     }
   })
 })
@@ -342,7 +472,7 @@ describe("profile degradation — common card only plus a trailing problem", () 
         profiles: { orchestrator: { card: "yes" } },
         monolith: { position: "prepend" },
       })
-      const system = run(hook)
+      const system = await run(hook)
       expect(system).toHaveLength(2)
       expect(system[0]).toEqual({ type: "text", text: CARD, cache: { type: "ephemeral", ttl: "5m" } })
       expect(system[1].text).toContain("profiles.orchestrator.card")
@@ -360,7 +490,7 @@ describe("profile degradation — common card only plus a trailing problem", () 
         profiles: { orchestrator: { card: false, skills: true, memory: false } },
         monolith: { position: "prepend" },
       })
-      const system = run(hook)
+      const system = await run(hook)
       expect(system).toHaveLength(2)
       expect(system[0].text).toBe(CARD)
       expect(system[1].text).toContain("profiles.orchestrator.skills")
@@ -378,7 +508,7 @@ describe("profile degradation — common card only plus a trailing problem", () 
         profiles: { orchestrator: { card: false, skills: false, memory: true } },
         monolith: { position: "prepend" },
       })
-      const system = run(hook)
+      const system = await run(hook)
       expect(system).toHaveLength(2)
       expect(system[0].text).toBe(CARD)
       expect(system[1].text).toContain("profiles.orchestrator.memory")
@@ -394,7 +524,7 @@ describe("profile degradation — common card only plus a trailing problem", () 
     }
     try {
       const hook = await contextHook({ monolith: { position: "prepend" } })
-      const system = run(hook)
+      const system = await run(hook)
       expect(system).toHaveLength(1)
       expect(system[0].text).toContain("gate-card common card unreadable")
       expect(system[0]).not.toHaveProperty("cache")
@@ -448,7 +578,7 @@ describe("unknown profile keys — warn and keep known siblings", () => {
         profiles: { orchestrator: { card: true, typo: true } },
         monolith: { position: "prepend" },
       })
-      const system = run(hook)
+      const system = await run(hook)
       expect(system).toHaveLength(2)
       expect(system[0].text).toBe(joinSections([CARD, ORCH, TEMPLATE]))
       expect(system[0].cache).toEqual({ type: "ephemeral", ttl: "5m" })
@@ -465,7 +595,7 @@ describe("capture — standalone v2.3.2-style context event", () => {
     const stub = stubReads(FULL_OVERRIDES)
     try {
       const hook = await contextHook(A2_OPTIONS)
-      const system = run(hook)
+      const system = await run(hook)
       const captured = JSON.stringify(
         {
           type: "context",

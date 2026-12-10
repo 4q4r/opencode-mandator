@@ -121,6 +121,12 @@ export const DEFAULTS = deepFreeze({
     argumentRules: [], // [] = the argument-equality guard is off (inert default)
     readTargets: [],
     memoryMandatePattern: "", // empty = the ext-6.1 memory-mandate check is off
+    // P1-2: the shipping default is true (leaf fan-out is denied when the leaf session
+    // is positively identified). The opt-in flip keeps the plugin INERT: the deny can
+    // only fire in a session whose parent metadata identifies it as a leaf, which
+    // requires configured dispatch/monolith behavior in the first place; an unidentified
+    // session is never denied (never false-deny an orchestrator).
+    leafDispatch: true,
   },
   structure: {
     blocks: {},
@@ -148,9 +154,9 @@ export const DEFAULTS = deepFreeze({
       memory: false, // include paths.memoryIndex + the two workflow memory files
     },
     subagent: {
-      card: false, // resolved/validated only until P1-2
-      baseSkills: [], // [] = no extra leaf skill bodies (P1-2)
-      memoryFromBrief: true, // P1-2 contract; inert until leaf assembly exists
+      card: false, // include gate-card/leaf-profile-v2.txt (only when gates.leafDispatch is on)
+      baseSkills: [], // [] = no extra leaf skill bodies (catalog only)
+      memoryFromBrief: true, // parse the brief's optional Memory block
     },
   },
   monolith: {

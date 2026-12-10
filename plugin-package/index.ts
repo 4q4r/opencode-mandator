@@ -15,4 +15,4 @@
 // same step, then `opencode service restart` (the restart also guarantees the fresh
 // module: a re-added entry re-uses the cached module otherwise — v2.3.2 reload probe,
 // scripts/probe-reload.sh case 3).
-export { default, _testStat, _djb2 } from "../src/dispatch-policy.ts"
+export { default, _testStat, _djb2, _testReaddir } from "../src/dispatch-policy.ts"

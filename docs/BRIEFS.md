@@ -46,6 +46,17 @@ Memory (optional): <paths under ~/.config/opencode/memory/... or inline excerpts
 Leaf: <subagent briefs only: do not dispatch; return NEEDS_CONTEXT if blocked; report facts; do not write memory>
 ```
 
+**`Memory (optional)` block (P1-2).** The block starts with `Memory (optional):` or
+`Memory:` at column 1 and ends at the next gated header (`Role:`, `Task:`, `Context:`,
+`Constraints:`, `Output format:`) or at the end of the brief. With
+`profiles.subagent.memoryFromBrief` on (the default), each non-empty, non-`#` entry that
+starts with `~/` or with the configured memory tree is read and appended to the dispatch
+prompt; every other entry is an inline excerpt passed through untouched. Paths must
+resolve under `paths.memoryTree` — traversal or an outside target denies the dispatch
+with `Memory path <p> is outside the configured memory tree`; an unreadable in-tree file
+is a text warning, not a deny. An empty block is a no-op. Supplied memory never enters
+the cached monolith.
+
 ## 2. Per-block specification
 
 The five block names are fixed and ENGLISH — Role / Task / Context / Constraints /

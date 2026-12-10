@@ -106,8 +106,10 @@ export type ResolvedConfig = {
     argumentRuleTargets: string[] // recoverable tool names from an INVALID argumentRules list (fail-closed scope)
     readTargets: { key: string; suffix: string }[]
     memoryMandatePattern: string // regex SOURCE (validated by compilation with flags "iu")
+    leafDispatch: boolean // P1-2: deny a subagent call made from an identified leaf session
     problems: string[] // tools/exaSubstring/mcpRequirements/argumentRules/readTargets errors — the skill/memory gate fails closed
     memoryMandateProblems: string[] // gates.memoryMandatePattern errors — the ext-6.1 fresh-dispatch check fails closed
+    leafDispatchProblems: string[] // gates.leafDispatch errors — effective true (fail-closed), surfaced loudly
   }
   structure: {
     blocks: Record<string, { name: string; pattern: string }>
@@ -174,8 +176,9 @@ export type ResolvedConfig = {
 
 export type ResolveResult = { resolved: ResolvedConfig; problems: string[] }
 
-// Groups recognized by the taxonomy (DEFAULTS) — all wired as of P1-1 (44 options in
-// 11 groups; P0-8 closed at 36/8, PR-7 adds monolith/cache/profiles with 8 options).
+// Groups recognized by the taxonomy (DEFAULTS) — all wired as of P1-2 (45 options in
+// 11 groups; P0-8 closed at 36/8, PR-7 added monolith/cache/profiles with 8 options,
+// PR-8 adds gates.leafDispatch).
 const KNOWN_GROUPS = [
   "dispatch",
   "skills",
@@ -193,7 +196,15 @@ const KNOWN_GROUPS = [
 const GROUP_KEYS: Record<string, string[]> = {
   dispatch: ["tools", "forbiddenAgents", "requireAgent"],
   skills: ["mandatory", "orchestrator"],
-  gates: ["tools", "exaSubstring", "mcpRequirements", "argumentRules", "readTargets", "memoryMandatePattern"],
+  gates: [
+    "tools",
+    "exaSubstring",
+    "mcpRequirements",
+    "argumentRules",
+    "readTargets",
+    "memoryMandatePattern",
+    "leafDispatch",
+  ],
   caps: ["identicalMax", "chainMax", "chainOverrideMarker"],
   structure: ["blocks", "subagentProfile", "stitchProfile", "stitchPromptTools", "stitchMinPrompt"],
   paths: ["memoryIndex", "memoryTree"],
@@ -838,6 +849,7 @@ export function resolveOptions(raw: unknown): ResolveResult {
   // --- gates group ---
   const gatesProblems: string[] = []
   const gatesMemoryMandateProblems: string[] = [] // ext-6.1 sub-guard pool (separate from the gate)
+  const gatesLeafDispatchProblems: string[] = [] // P1-2 sub-guard pool (effective true; never gate-wide)
   const gatesRaw = o.gates
   const gatesOK = !("gates" in o) || isPlainObject(gatesRaw)
   if ("gates" in o && !gatesOK) {
@@ -890,8 +902,18 @@ export function resolveOptions(raw: unknown): ResolveResult {
       "iu",
       "memory-mandate check failing closed",
     ),
+    // P1-2: invalid ⇒ effective true (the shipping default) + a loud problem. The leaf
+    // guard fails closed on a broken table; the base skill/memory gate stays healthy.
+    leafDispatch: boolOption(
+      g,
+      "gates.leafDispatch",
+      gatesLeafDispatchProblems,
+      DEFAULTS.gates.leafDispatch,
+      "leaf dispatch denied (fail-closed)",
+    ),
     problems: gatesProblems,
     memoryMandateProblems: gatesMemoryMandateProblems,
+    leafDispatchProblems: gatesLeafDispatchProblems,
   }
 
   // --- structure group (Phase 2) ---
@@ -1246,6 +1268,7 @@ export function resolveOptions(raw: unknown): ResolveResult {
     ...skills.problems,
     ...gates.problems,
     ...gates.memoryMandateProblems,
+    ...gates.leafDispatchProblems,
     ...structure.problems,
     ...structure.stitchProblems,
     ...paths.problems,
@@ -1266,6 +1289,7 @@ export function resolveOptions(raw: unknown): ResolveResult {
     skills.problems.push(...totalBreak)
     gates.problems.push(...totalBreak)
     gates.memoryMandateProblems.push(...totalBreak)
+    gates.leafDispatchProblems.push(...totalBreak)
     structure.problems.push(...totalBreak)
     structure.stitchProblems.push(...totalBreak)
     paths.problems.push(...totalBreak)

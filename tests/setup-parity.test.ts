@@ -59,8 +59,10 @@ const ENFORCEMENT_SNAPSHOT = deepFreeze({
       { key: "workflow-git-pr", suffix: ".config/opencode/memory/topics/workflow-git-pr.md" },
     ],
     memoryMandatePattern: "(MEMORY\\.md|memory/(topics|projects)|global memory)",
+    leafDispatch: true,
     problems: [],
     memoryMandateProblems: [],
+    leafDispatchProblems: [],
   },
   structure: {
     blocks: {
@@ -129,7 +131,7 @@ const denyMsg = async (event: any): Promise<string | null> => {
 }
 
 describe("setup parity — the canonical fixture resolves to the owner setup", () => {
-  test("(a) fixture exists, parses, and carries all 11 groups (44 option values)", () => {
+  test("(a) fixture exists, parses, and carries all 11 groups (45 option values)", () => {
     const groups = Object.keys(SETUP).sort()
     expect(groups).toEqual([
       "cache",
@@ -144,16 +146,16 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
       "skills",
       "structure",
     ])
-    // Count truth: 44 option values across the 11 groups. profiles carries six leaf
+    // Count truth: 45 option values across the 11 groups. profiles carries six leaf
     // options (three orchestrator + three subagent) — counted recursively; messages
-    // .mcpSkillHints stays ONE option (a record).
+    // .mcpSkillHints stays ONE option (a record). P1-2 added gates.leafDispatch.
     const perGroup = groups.map((g) => {
       const group = SETUP[g] as Record<string, unknown>
       if (g !== "profiles") return Object.keys(group).length
       return Object.values(group).reduce((n, section) => n + Object.keys(section as object).length, 0)
     })
-    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(44)
-    expect(perGroup).toEqual([1, 3, 3, 6, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
+    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(45)
+    expect(perGroup).toEqual([1, 3, 3, 7, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
     expect(SETUP.primer).toHaveProperty("mode", "default")
     expect(typeof (SETUP.primer as { text: string }).text).toBe("string")
   })
