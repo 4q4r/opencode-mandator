@@ -428,14 +428,35 @@ describe("cache.ttl and resolver semantics", () => {
     expect(problems.some((p) => p.includes("cache.ttl"))).toBeTrue()
   })
 
-  test("unknown profile keys warn and degrade the monolith", () => {
+  test("unknown profile keys warn without degrading the monolith", () => {
     const { resolved, problems } = resolveOptions({
       profiles: { orchestrator: { card: true, nope: 1 } },
       monolith: { position: "prepend" },
     })
     expect(resolved.profiles.orchestrator.card).toBeTrue()
-    expect(resolved.profiles.problems.some((p) => p.includes("profiles.orchestrator.nope"))).toBeTrue()
+    // Unknown keys are warning-class: they never enter the degradation pool.
+    expect(resolved.profiles.problems).toEqual([])
     expect(problems.some((p) => p.includes("profiles.orchestrator.nope"))).toBeTrue()
+  })
+})
+
+describe("unknown profile keys — warn and keep known siblings", () => {
+  test("a nested typo surfaces a warning but the orchestrator block still applies", async () => {
+    const stub = stubReads({})
+    try {
+      const hook = await contextHook({
+        profiles: { orchestrator: { card: true, typo: true } },
+        monolith: { position: "prepend" },
+      })
+      const system = run(hook)
+      expect(system).toHaveLength(2)
+      expect(system[0].text).toBe(joinSections([CARD, ORCH, TEMPLATE]))
+      expect(system[0].cache).toEqual({ type: "ephemeral", ttl: "5m" })
+      expect(system[1].text).toContain("profiles.orchestrator.typo")
+      expect(system[1]).not.toHaveProperty("cache")
+    } finally {
+      stub.restore()
+    }
   })
 })
 

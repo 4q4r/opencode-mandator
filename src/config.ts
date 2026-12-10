@@ -722,17 +722,19 @@ function resolvePrimer(
 }
 
 // P1-1 profile section (nested group): warn-class. A non-object section is ignored with
-// a warning (all its defaults apply); unknown keys warn + ignore. The monolith builder
-// degrades to the common card only whenever any profile problem exists.
+// a warning (all its defaults apply); structural/type/value errors land in the
+// degradation pool (the monolith builder falls back to the common card). Unknown keys
+// are the SAME class as top-level unknown keys: warn + ignore, never degrade.
 function profileSection(
   parent: Record<string, unknown>,
   name: "orchestrator" | "subagent",
-  problems: string[],
+  warnings: string[],
+  profileProblems: string[],
 ): Record<string, unknown> {
   const v = parent[name]
   if (v === undefined) return {}
   if (!isPlainObject(v)) {
-    problems.push(
+    profileProblems.push(
       `profiles.${name} must be a plain object (got ${fmtGot(v)}); using the profile defaults (monolith profile warning)`,
     )
     return {}
@@ -740,7 +742,7 @@ function profileSection(
   const known =
     name === "orchestrator" ? ["card", "skills", "memory"] : ["card", "baseSkills", "memoryFromBrief"]
   for (const key of Object.keys(v)) {
-    if (!known.includes(key)) problems.push(`unknown option key "profiles.${name}.${key}" ignored (warning)`)
+    if (!known.includes(key)) warnings.push(`unknown option key "profiles.${name}.${key}" ignored (warning)`)
   }
   return v
 }
@@ -1007,8 +1009,8 @@ export function resolveOptions(raw: unknown): ResolveResult {
   }
   const pr = profilesOK && isPlainObject(profilesRaw) ? profilesRaw : {}
   if (profilesOK && "profiles" in o) scanUnknownKeys("profiles", pr, problems)
-  const orch = profileSection(pr, "orchestrator", profilesProblems)
-  const sub = profileSection(pr, "subagent", profilesProblems)
+  const orch = profileSection(pr, "orchestrator", problems, profilesProblems)
+  const sub = profileSection(pr, "subagent", problems, profilesProblems)
   const profiles: ResolvedConfig["profiles"] = {
     orchestrator: {
       card: boolOption(

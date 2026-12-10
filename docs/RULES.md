@@ -433,7 +433,7 @@ current state): P1 **51 in 11**; P2 **51 in 11**. The historical
 | 34 | `messages.descriptionHint` | `string` (template, no `{var}`) | the policy hint verbatim | The one-line hint appended to the first dispatch tool's description at selection time |
 | 35 | `primer.mode` | `"default" \| "replace" \| "append"` | `"default"` | `default` → the configured `primer.text` when present, else nothing (the opt-in flip: there is no shipped primer to pin — a bare `primer.text` IS effective); `replace` → `primer.text` verbatim (explicit form, identical outcome); `append` → built-in default + `"\n\n"` + `primer.text` (the built-in default is `""`, so append resolves to just the text) |
 | 36 | `primer.text` | `string` | the PRIMER v2 text (canonical setup) | The injected primer content; `""` (the built-in default) = nothing injected. Candidate vehicle for big text: OpenCode's native `{file:~/.config/opencode/primer.txt}` variable substitution — `[UNKNOWN]`: not probed on v2.3.2, no worked example claimed until it is |
-| 37 | `profiles.orchestrator.card` | `boolean` | `false` | Adds the orchestrator profile block after the common card in `prepend` mode. Invalid in any `profiles.*` option degrades the monolith to the common card only plus a trailing config problem (warn-class, never a deny) |
+| 37 | `profiles.orchestrator.card` | `boolean` | `false` | Adds the orchestrator profile block after the common card in `prepend` mode. A structural/type/value problem in `profiles.*` degrades the monolith to the common card only plus a trailing config problem (warn-class, never a deny); an unknown nested key only warns (ignored, known siblings stay effective) and never degrades |
 | 38 | `profiles.orchestrator.skills` | `boolean` | `false` | Adds the bodies of `skills.mandatory` + `skills.orchestrator` from `~/.config/opencode/skills/<id>/SKILL.md`; a missing/unreadable body or unknown skill id ⇒ common card only + trailing problem |
 | 39 | `profiles.orchestrator.memory` | `boolean` | `false` | Adds `paths.memoryIndex`, then `paths.memoryTree + "/topics/workflow.md"` and `workflow-git-pr.md`; an empty configured path or unreadable file ⇒ common card only + trailing problem |
 | 40 | `profiles.subagent.card` | `boolean` | `false` | Resolved and validated; the leaf block is NOT assembled or injected until P1-2 |
@@ -496,11 +496,14 @@ current state): P1 **51 in 11**; P2 **51 in 11**. The historical
   Presentation problems surface only through the problems system part — they never
   produce CONFIG-ERROR denies and never mark a guard broken.
 - **Monolith groups fail SOFT (P1-1)**: invalid `monolith.position` falls back to
-  `"append"`, invalid `cache.ttl` to `"5m"`, each with a problem. Any `profiles.*`
-  problem (wrong type, unknown key, invalid value) degrades the assembled monolith to
-  the **common card only** and appends one trailing config problem naming the profile
-  option; it never denies. `append` mode reads no artifact at all, so a broken
-  `gate-card/` cannot affect A0.
+  `"append"`, invalid `cache.ttl` to `"5m"`, each with a problem. Structural/type/value
+  problems in a profile (a non-object section, wrong value type, invalid enum, non-string
+  `baseSkills` entry, invalid `memoryFromBrief`) degrade the assembled monolith to the
+  **common card only** and append one trailing config problem naming the profile option;
+  they never deny. Unknown keys nested under `profiles.orchestrator.*` or
+  `profiles.subagent.*` are the same class as top-level unknown keys: warn + ignore,
+  known sibling keys stay effective, and the profile is NOT degraded. `append` mode reads
+  no artifact at all, so a broken `gate-card/` cannot affect A0.
 - **`{var}` substitution rule (Phase 3)**: each message template accepts exactly the
   placeholders its deny builder substitutes (row 22: none; 23: `{agent}`; 26:
   `{missing}`; 27: `{target}` `{missing}` `{blocks}`; 30: `{n}`; 31: `{n}` `{cap}`;
@@ -591,9 +594,10 @@ Assembly rules:
 - Sections are normalized deterministically: trailing newlines stripped per part,
   parts joined with one blank line, exactly one trailing LF.
 - A missing/unreadable skill body or memory file, an empty configured path, or any
-  invalid profile value degrades the assembly to the **common card only** and appends
-  one trailing config problem naming the profile. Content is never invented and never
-  silently skipped.
+  structural/type/value profile problem degrades the assembly to the **common card only**
+  and appends one trailing config problem naming the profile; an unknown nested profile
+  key only warns and does not degrade. Content is never invented and never silently
+  skipped.
 - The `cache` hint is the OpenCode system-part field
   `{type:"ephemeral", ttl}`; `cache.ttl` accepts `"5m"` (default) or `"1h"`.
   Config-problem parts are unsynced (no `cache`) and always come after the monolith.
