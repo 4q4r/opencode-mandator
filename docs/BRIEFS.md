@@ -31,7 +31,9 @@ headers are exact English, at column 1, one per line, colon included — `Role:`
 `Task:` / `Context:` / `Constraints:` / `Output format:`. The auxiliary `Language:`,
 `Memory (optional):`, and `Leaf:` lines are not checked by the gate. This is the one
 copy-paste source shared with the PRIMER; this document defines the blocks and does not
-duplicate the template.
+duplicate the template. The monolith ships this template verbatim as
+`gate-card/brief-template-v2.txt` (frozen bytes, byte-identical to this block; used only
+when the orchestrator profile is enabled — see [`RULES.md` §6.5](RULES.md)).
 
 ```text
 Role: <specialist agent type; one duty; disjoint file scope>

@@ -140,7 +140,9 @@ opencode-mandator/
 ├── src/
 │   ├── dispatch-policy.ts        # the plugin — enforcement hooks, PRIMER, deny messages (single source of truth)
 │   ├── defaults.ts               # the EMPTY defaults — the all-off config; unconfigured = completely inert (opt-in)
-│   └── config.ts                 # options resolver — 36 options in 8 groups, hybrid failure semantics
+│   ├── config.ts                 # options resolver — 44 options in 11 groups, hybrid failure semantics
+│   └── version.ts                # PLUGIN_VERSION (from package.json), MONOLITH_VERSION, MONOLITH_SHA256
+├── gate-card/                    # frozen monolith v2 artifacts (LF, trailing LF) — common card, profile blocks, brief template
 ├── plugin-package/               # package-mode entry — the object-form plugins entry loads THIS directory (carries options)
 │   ├── index.ts                  # re-exports the plugin + test seams from src/
 │   └── package.json              # package manifest (exports "./index.ts")
@@ -157,9 +159,10 @@ opencode-mandator/
 │   ├── config.test.ts            # resolveOptions + the wired knobs — hybrid failure semantics
 │   ├── opt-in.test.ts            # the INERT suite — no options → no gates, no denies, no primer
 │   ├── setup-parity.test.ts      # canonical setup fixture contract (supersedes defaults-parity)
+│   ├── monolith.test.ts          # monolith v2: artifacts/hashes, A0/A1/A2 assembly, profiles, cache hint
 │   ├── probe-original.ts         # the original /tmp probe script, kept as provenance (not run by bun test)
 │   └── fixtures/
-│       └── mandator-setup.json   # canonical owner setup — 8 option groups, the values RULES.md shows
+│       └── mandator-setup.json   # canonical owner setup — 11 option groups, the values RULES.md shows
 ├── docs/
 │   ├── RULES.md                  # normative enforcement spec: gated set, prerequisites, deny messages
 │   ├── BRIEFS.md                 # normative dispatch-brief specification (per-block content bar)
@@ -184,15 +187,24 @@ file-discovered plugins carry no options:
 {
   "plugins": [
     { "package": "~/projects/opencode-mandator/plugin-package",
-      "options": { /* 36 options in 8 groups — see below */ } }
+      "options": { /* 44 options in 11 groups — see below */ } }
   ]
 }
 ```
 
 - **Canonical setup** — [`tests/fixtures/mandator-setup.json`](tests/fixtures/mandator-setup.json):
-  8 option groups (`dispatch`, `skills`, `gates`, `structure`, `caps`, `paths`, `messages`,
-  `primer`) carrying the pre-flip defaults plus the post-flip deltas (`patch` added to the
-  gated tool set, the dead background option retired); the owner setup RULES.md documents.
+  11 option groups (`dispatch`, `skills`, `gates`, `structure`, `caps`, `paths`,
+  `messages`, `primer`, `profiles`, `monolith`, `cache`) carrying the pre-flip defaults
+  plus the post-flip deltas (`patch` added to the gated tool set, the dead background
+  option retired); the owner setup RULES.md documents. The monolith keys stay at their
+  A0 defaults (`append`, `5m`, profiles off), so the canonical setup's live behavior is
+  unchanged until the monolith is enabled.
+- **Monolith positions** — `append` (default) keeps the legacy `primer.text` path
+  byte-identical; `prepend` injects one frozen monolith part at system index 0 with an
+  ephemeral cache hint (common card → orchestrator profile → skill bodies → memory
+  files → brief template). See [`docs/RULES.md` §6.5](docs/RULES.md) and the A0/A1/A2
+  examples in [`docs/CONFIG-EXAMPLES.md`](docs/CONFIG-EXAMPLES.md). The leaf profile is
+  staged but never injected until P1-2.
 - **Worked examples** — [`docs/CONFIG-EXAMPLES.md`](docs/CONFIG-EXAMPLES.md):
   alternative setup, minimal override, primer append.
 - **Normative spec** — [`docs/RULES.md` §6](docs/RULES.md): the full option table,
@@ -203,18 +215,19 @@ file-discovered plugins carry no options:
 - **Option changes are picked up live; module changes depend on the case** — see the
   four-case restart matrix in [Quick Start → Restart](#3-restart); `opencode service
   restart` is the deterministic catch-all, not the only apply path for option edits.
-- **Option counts** — current authoritative: **36 options in 8 groups**
+- **Option counts** — current authoritative: **44 options in 11 groups**
   (`tests/fixtures/mandator-setup.json` + `tests/setup-parity.test.ts`, which asserts
-  8 groups / 36 option values; P0-8 added `gates.argumentRules` +
-  `messages.argumentRuleFail`). Plan **targets** (not current state): P1 **51 in 11**;
-  P2 **51 in 11**. The historical 36-options-in-7-groups figure is superseded — do not
-  reintroduce it.
+  11 groups / 44 option values; P0-8 added `gates.argumentRules` +
+  `messages.argumentRuleFail`, and P1-1 added the eight `profiles` / `monolith` /
+  `cache` options). Plan **targets** (not current state): P1 **51 in 11**;
+  P2 **51 in 11**. The historical 36-options-in-7-groups and 36-options-in-8-groups
+  figures are superseded — do not reintroduce them.
 
 ## 🚀 Quick Start
 
 ### 1. Test & install
 
-Run the suite first: `bun install && bun test` — all four suites must be green.
+Run the suite first: `bun install && bun test` — all five suites must be green.
 Then install (atomic, symlink-first): `./install.sh` — or force a byte-copy with
 `./install.sh --copy`.
 
@@ -325,8 +338,8 @@ unchanged.
 
 ## ✅ Testing
 
-`bun test` runs four suites against the real `@opencode/plugin` `Plugin.define` wrapper
-with a mock ctx (194 tests, all green):
+`bun test` runs five suites against the real `@opencode/plugin` `Plugin.define` wrapper
+with a mock ctx (233 tests, all green):
 
 - `tests/dispatch-policy.test.ts` — the wave3-a2 probe suite ported 1:1
   (same events, sessions, and state-mutation order) — gated sets, deny messages, partial
@@ -339,6 +352,10 @@ with a mock ctx (194 tests, all green):
 - `tests/setup-parity.test.ts` — the canonical setup fixture contract (supersedes
   defaults-parity): the fixture parses, resolves to the owner setup, and carries zero
   config problems.
+- `tests/monolith.test.ts` — monolith v2: frozen artifact bytes/hashes, A0 append
+  parity, A1 common-card-only, A2 orchestrator composition and toggles, cache hints,
+  degradation to the common card plus a trailing problem, determinism, and the
+  leaf-never-injected proof.
 
 Live probes (runtime facts bun cannot see; not part of `bun test`):
 `scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, and
