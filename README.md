@@ -1,6 +1,6 @@
-# 🛡️ opencode-mandator
-
 <div align="center">
+
+<h1>🛡️ opencode-mandator</h1>
 
 **Deterministic enforcement for OpenCode v2 — the owner's dispatch policy as a plugin, so the model cannot forget it.**
 
