@@ -1,0 +1,8 @@
+Role: <specialist agent type; one duty; disjoint file scope>
+Task: <one objective; exact output shape; done = observable state>
+Context: <cold-reader facts: objective, current state, paths; zero session context assumed. The relevant facts/paths are in this Context and the optional Memory block; do not read the global MEMORY.md, memory/topics/*, or memory/projects/*; only paths in the optional Memory block are supplied; list what you read if any.>
+Constraints: <allowed paths/tools; memory and skill mandates; no scope creep; no deploy/publish; escalation NEEDS_CONTEXT/BLOCKED with the named blocker; no subagents>
+Output format: <deliverable path; required sections; status; evidence = commands + raw output>
+Language: <work and report in English; owner-facing chat in Russian>
+Memory (optional): <paths under ~/.config/opencode/memory/... or inline excerpts; omit if none>
+Leaf: <subagent briefs only: do not dispatch; return NEEDS_CONTEXT if blocked; report facts; do not write memory>

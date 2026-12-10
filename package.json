@@ -1,12 +1,13 @@
 {
   "name": "opencode-mandator",
   "private": true,
-  "description": "Deterministic enforcement plugin for OpenCode v2 — skills gate, memory gate, dispatch-brief structure, loop breakers. Opt-in, config-driven via opencode.json (34 options).",
+  "description": "Deterministic enforcement plugin for OpenCode v2 — skills gate, memory gate, dispatch-brief structure, loop breakers. Opt-in, config-driven via opencode.json (44 options).",
   "type": "module",
   "scripts": {
     "test": "bun test"
   },
   "devDependencies": {
     "@opencode/plugin": "latest"
-  }
+  },
+  "version": "0.1.0"
 }
