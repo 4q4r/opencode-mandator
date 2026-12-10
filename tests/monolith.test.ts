@@ -391,6 +391,10 @@ describe("P1-2 — leaf monolith", () => {
       expect(system[0].text).not.toContain("SKILL-GRILLING")
       expect(system[0].text).not.toContain(ORCH)
       expect(system[0].text).not.toContain(TEMPLATE)
+      // Determinism: a second request reuses the cached assembly byte-identically and
+      // performs no additional read or directory scan.
+      const second = await run(hook, [], "sess-leaf")
+      expect(second).toEqual(system)
       expect(stub.seen).toEqual([
         CARD_FILE,
         LEAF_FILE,
