@@ -138,6 +138,8 @@ describe("config — resolveOptions resolution semantics", () => {
     expect(resolved.gates.tools).toEqual([])
     expect(resolved.gates.exaSubstring).toBe("") // empty string = rule off
     expect(resolved.gates.mcpRequirements).toEqual([])
+    expect(resolved.gates.argumentRules).toEqual([])
+    expect(resolved.gates.argumentRuleTargets).toEqual([])
     expect(resolved.gates.readTargets).toEqual([])
     expect(resolved.gates.memoryMandatePattern).toBe("") // empty = check off
     expect(resolved.structure.blocks).toEqual({})
@@ -1236,7 +1238,7 @@ describe("config Phase 2 — invalid options fail closed per guard (CONFIG-ERROR
 })
 
 // ============================================================================
-// Flexibility Phase 3 — the presentation groups (+14; 34 total):
+// Flexibility Phase 3 — the presentation groups (+14; 34 total; P0-8 adds 2 → 36):
 // messages.complianceWarning / generalBan / agentMissing /
 // gateMissing / structureFail / memoryMandateFail / memoryOverwriteFail /
 // identicalLoopFail / chainCapFail / mcpSkillFail / mcpSkillHints /
@@ -1656,5 +1658,126 @@ describe("config Phase 3 — per-template deny rendering + primer modes (end-to-
     expect(sys.length).toBe(1) // no primer part (fallback text ""), only the problems part
     expect(sys[0]!.text).toContain("dispatch-policy config problems:")
     expect(sys[0]!.text).toContain("primer.mode")
+  })
+})
+
+// --- P0-8: gates.argumentRules (CloakBrowser owner lock) ---
+describe("config — gates.argumentRules (P0-8)", () => {
+  const CALL = "cloakbrowser_cloak_launch"
+
+  test("default [] is inert: no rule, no problems, the call passes with arbitrary arguments", async () => {
+    const { resolved, problems } = resolveOptions(undefined)
+    expect(resolved.gates.argumentRules).toEqual([])
+    expect(resolved.gates.argumentRuleTargets).toEqual([])
+    expect(problems).toEqual([])
+    await setupRaw(undefined)
+    expect(await denyMsg({ tool: CALL, sessionID: "sess-arg-default", input: {} })).toBeNull()
+  })
+
+  test("fixture rules resolve cleanly and the canonical launch passes", async () => {
+    const { resolved, problems } = resolveOptions(SETUP)
+    expect(problems).toEqual([])
+    expect(resolved.gates.argumentRules).toEqual([
+      { tool: CALL, field: "humanize", equals: true },
+      { tool: CALL, field: "human_preset", equals: "careful" },
+    ])
+    expect(resolved.gates.argumentRuleTargets).toEqual([])
+    await setupWith({})
+    const sid = "sess-arg-pass"
+    complyAll(sid)
+    expect(await denyMsg({ tool: CALL, sessionID: sid, input: { humanize: true, human_preset: "careful" } })).toBeNull()
+  })
+
+  test("deny on humanize=false, absent humanize, absent human_preset, and a different preset", async () => {
+    await setupWith({})
+    const sid = "sess-arg-deny"
+    complyAll(sid)
+    const mFalse = await denyMsg({ tool: CALL, sessionID: sid, input: { humanize: false, human_preset: "careful" } })
+    expect(mFalse).toContain('tool "cloakbrowser_cloak_launch" requires humanize=true (owner mandate)')
+    expect(mFalse).toContain("Set the argument and re-run this exact call.")
+    const mAbsentHumanize = await denyMsg({ tool: CALL, sessionID: sid, input: { human_preset: "careful" } })
+    expect(mAbsentHumanize).toContain("requires humanize=true")
+    const mAbsentPreset = await denyMsg({ tool: CALL, sessionID: sid, input: { humanize: true } })
+    expect(mAbsentPreset).toContain("requires human_preset=careful")
+    const mWrongPreset = await denyMsg({ tool: CALL, sessionID: sid, input: { humanize: true, human_preset: "sloppy" } })
+    expect(mWrongPreset).toContain("requires human_preset=careful")
+    // the received value is NEVER named/logged — only tool/field/expected
+    expect(mFalse).not.toContain("false")
+    expect(mWrongPreset).not.toContain("sloppy")
+  })
+
+  test("strict equality: 1 does not equal \"1\"; rules for other tools do not affect the call", async () => {
+    await setupWith({
+      gates: {
+        argumentRules: [
+          { tool: "demo_tool", field: "n", equals: 1 },
+          { tool: "other_tool", field: "mode", equals: "x" },
+        ],
+      },
+    })
+    expect(await denyMsg({ tool: "demo_tool", sessionID: "sess-arg-strict-ok", input: { n: 1 } })).toBeNull()
+    const mCoerced = await denyMsg({ tool: "demo_tool", sessionID: "sess-arg-strict-str", input: { n: "1" } })
+    expect(mCoerced).toContain("requires n=1")
+    expect(mCoerced).not.toContain('"1"')
+    expect(await denyMsg({ tool: "demo_tool", sessionID: "sess-arg-strict-bool", input: { n: true } })).not.toBeNull()
+    expect(await denyMsg({ tool: "demo_tool", sessionID: "sess-arg-strict-missing", input: {} })).not.toBeNull()
+    expect(await denyMsg({ tool: "unrelated_tool", sessionID: "sess-arg-strict-other", input: {} })).toBeNull()
+  })
+
+  test("invalid rule shapes produce a gates.argumentRules problem and never a partial rule set", () => {
+    const bad: Array<[string, unknown]> = [
+      ["missing tool", [{ field: "f", equals: true }]],
+      ["missing field", [{ tool: "t", equals: true }]],
+      ["empty tool", [{ tool: "", field: "f", equals: true }]],
+      ["empty field", [{ tool: "t", field: "", equals: true }]],
+      ["missing equals", [{ tool: "t", field: "f" }]],
+      ["null equals", [{ tool: "t", field: "f", equals: null }]],
+      ["object equals", [{ tool: "t", field: "f", equals: { x: 1 } }]],
+      ["array equals", [{ tool: "t", field: "f", equals: [1] }]],
+      [
+        "duplicate pair",
+        [
+          { tool: "t", field: "f", equals: 1 },
+          { tool: "t", field: "f", equals: 2 },
+        ],
+      ],
+      ["non-array", { tool: "t", field: "f", equals: 1 }],
+    ]
+    for (const [label, shape] of bad) {
+      const { resolved } = resolveOptions({ gates: { argumentRules: shape } })
+      expect(
+        resolved.gates.problems.some((p) => p.startsWith("gates.argumentRules must be an array of")),
+        label,
+      ).toBeTrue()
+      expect(resolved.gates.argumentRules, label).toEqual([])
+    }
+    // scalar equals types are valid
+    const { resolved, problems } = resolveOptions({
+      gates: {
+        argumentRules: [
+          { tool: "a", field: "s", equals: "x" },
+          { tool: "b", field: "n", equals: 2 },
+          { tool: "c", field: "b", equals: false },
+        ],
+      },
+    })
+    expect(resolved.gates.problems).toEqual([])
+    expect(resolved.gates.argumentRules).toHaveLength(3)
+    expect(problems).toEqual([])
+  })
+
+  test("invalid rules fail closed: the affected tool CONFIG-ERRORs (recoverable target), unscoped shapes deny every call", async () => {
+    await setupWith({ gates: { argumentRules: [{ tool: CALL, field: "humanize", equals: null }] } })
+    const m = await denyMsg({ tool: CALL, sessionID: "sess-arg-bad", input: { humanize: true, human_preset: "careful" } })
+    expect(m).toContain("[config-error]")
+    expect(m).toContain("gates.argumentRules")
+    // scoped: an unrelated tool is not the broken rule's target
+    expect(await denyMsg({ tool: "demo_other", sessionID: "sess-arg-bad-other", input: {} })).toBeNull()
+
+    // no recoverable target (the whole option is not an array): fail closed globally
+    await setupWith({ gates: { argumentRules: "humanize" } })
+    const mAll = await denyMsg({ tool: "demo_other", sessionID: "sess-arg-bad-all", input: {} })
+    expect(mAll).toContain("[config-error]")
+    expect(mAll).toContain("gates.argumentRules")
   })
 })

@@ -80,6 +80,7 @@ row below is active only while its option makes the guard meaningful (§6.1 tabl
 | 8 | `subagent` fresh dispatch identical to an earlier one in the same session (same agent + prompt), count reaching 4 | Never allowed from the 4th identical fresh dispatch — 3 identical executions pass; per-session counter (djb2), continuations exempt — see "ext 6 wave" below |
 | 9 | `subagent` continuation of the same child session within one parent session, count passing 6 | Never allowed from the 7th continuation of the same child — 6 pass (increment-then-check on continuations that reach the check; denials by earlier gates never increment — cap denials and overrides do); a continuation prompt carrying `[chain-cap-override] <reason>` may pass beyond the cap — see "ext 6 wave" below |
 | 10 | Gated MCP tool starting with a skill-requirement prefix — `context7*` / `adb_mcp*` (ext 7.1, prefix match on the flat `<server>_<tool>` name; these are the CONFIGURED prefix entries) | `skill` for the mapped skill: `context7*` → **context7-mcp**, `adb_mcp*` → **adb-mcp**. Honest note (v2.3.2 live probe, PR #21): this row's live enforcement is currently VACUOUS — the `context7` entry cannot fire while context7-mcp is mandatory (row 1 gates every gated call on it first; kept for message specificity + future-proofing if the mandatory set ever changes), and the canonical `adb_mcp` prefix does NOT match the `adb-mcp` server's real flat names (`adb-mcp_<tool>`, hyphen kept) — adding the `adb-mcp` alias is a deliberately deferred config-only follow-up (D-I6). Deliberately no mappings for zai-mcp-server / cloakbrowser / stitch / ssh-any / circumvention-corpus — no related skills exist (docs/BACKLOG.md) |
+| 11 | Tool call matching `gates.argumentRules` (canonical: `cloakbrowser_cloak_launch`) | The named input field must STRICTLY equal the configured scalar — exact tool name, no coercion or substring, no session prerequisites. A mismatch denies immediately; invalid rules fail closed (§6.3) |
 
 Rationale (owner decision 2026-10-24): **prompt-engineering-patterns** is mandated on the
 dispatch path because dispatch briefs (subagent prompts) and agent-MCP prompts are prompts —
@@ -227,6 +228,7 @@ the procedural one.
 | 7 | Identical fresh dispatch, count reaching 4 in one session (§2 row 8) | `DENIED by dispatch-policy plugin: identical dispatch sent <N> times in this session — runaway-loop guard on identical (agent, prompt) pairs. This deny is final for identical resends: differentiate the briefs (per-perspective prompts) or escalate to the owner.` — **no trailer, the deliberate exception to the "+ trailer" convention**: the trailer's "must be re-dispatched" wording contradicts the guard, and the message intentionally carries no "re-run this exact call" instruction (re-running is exactly what is denied). `<N>` is the live per-session count; the first deny fires at N = 4 |
 | 8 | Continuation chain of one child passing 6 in one session, no valid override marker (§2 row 9) | `DENIED by dispatch-policy plugin: this child-session continuation chain reached <N> continuations in one session (cap 6) — persistent-worker pumping of one child session is the anti-pattern the owner bans (2026-09-20; PR97/PR111). Start a FRESH agent instead and hand off state via a git branch + a structured brief. To continue once beyond the cap deliberately, add [chain-cap-override] <reason> to the continuation prompt, then re-run this exact call.` + trailer — here the re-run advice IS valid: the re-run carries the added marker, and this one dispatch then passes (the counter still increments). `<N>` is the live per-(parent, child) count; the first deny fires at N = 7 |
 | 9 | Gated MCP tool matching a skill-requirement prefix with the mapped skill not loaded, at a base-complete session (§2 row 10) | `DENIED by dispatch-policy plugin: MCP tool "<tool>" requires its skill first. Invoke `skill` with id "<skill>" — it defines the correct usage of this server's tools (<hint>) — then re-run this exact call.` + trailer — `<hint>` is per skill: context7-mcp → `for context7: resolve-library-id before query-docs`; adb-mcp → `for adb-mcp: read the accessibility tree before tapping`; unknown skill → `load it before driving this server`. At zero state this message never fires: the row-2 base deny keeps precedence (it already lists `skill "context7-mcp"`) |
+| 10 | Argument-locked tool call whose named field does not strictly equal the configured value (§2 row 11) | `DENIED by dispatch-policy plugin: tool "<tool>" requires <field>=<expected> (owner mandate). Set the argument and re-run this exact call.` + trailer — `<expected>` is `String(equals)`; the received value is deliberately never echoed. The canonical lock: `cloakbrowser_cloak_launch` requires `humanize=true` and `human_preset=careful` |
 
 Shared trailer (verbatim, appended to every deny message **except row 7** — the
 identical-dispatch breaker deny is final for identical resends and deliberately omits both
@@ -250,7 +252,7 @@ Wording configurability (Flexibility Phase 3, as amended by the opt-in flip): ev
 template above is the value of a `messages.*` option (§6.2; the canonical setup carries
 today's texts verbatim) and can be reworded via config with `{var}` substitution
 (`{agent}`, `{missing}`, `{target}`, `{blocks}`, `{n}`, `{cap}`, `{tool}`, `{skill}`,
-`{hint}` — exactly the dynamic values in this table). An EMPTY template is valid: a
+`{hint}`, `{field}`, `{expected}` — exactly the dynamic values in this table). An EMPTY template is valid: a
 firing guard without a template still DENIES, and the deny text falls back to the
 hardcoded generic line `DENIED by dispatch-policy plugin: this action violates the
 configured dispatch policy; the deny template for this guard is not configured. Fix the
@@ -267,7 +269,7 @@ problem (§6.3).
 
 | :-- | Layer | Behavior |
 | :-- | :-- | :-- |
-| 1 | Primer injection | `session.context` hook pushes the configured PRIMER as a system text part before **every** model request; survives compaction (system parts reassembled per request). NOTHING is injected when the resolved primer text is empty (the no-options default). The text is `primer.mode`/`primer.text`-configurable (§6.2): `default` → the configured `primer.text` when present, else nothing; `replace` → configured text verbatim; `append` → built-in default + `"\n\n"` + configured text. The canonical setup carries the 13-bullet PRIMER v2 (cloakbrowser owner-lock: humanize=True + human_preset=careful; strict five-header dispatch-brief rules — exact English line-start headers — normative spec: docs/BRIEFS.md). |
+| 1 | Primer injection | `session.context` hook pushes the configured PRIMER as a system text part before **every** model request; survives compaction (system parts reassembled per request). NOTHING is injected when the resolved primer text is empty (the no-options default). The text is `primer.mode`/`primer.text`-configurable (§6.2): `default` → the configured `primer.text` when present, else nothing; `replace` → configured text verbatim; `append` → built-in default + `"\n\n"` + configured text. The canonical setup carries the 13-bullet PRIMER v2 (cloakbrowser owner-lock: humanize=True + human_preset=careful, enforced mechanically by `gates.argumentRules` — exact `cloakbrowser_cloak_launch` match; strict five-header dispatch-brief rules — exact English line-start headers — normative spec: docs/BRIEFS.md). |
 | 2 | Tool description hint | One policy line appended to the first dispatch tool's description at selection time — only when both the dispatch surface is configured and the hint template is non-empty (missing tool IDs are ignored by the editor — a rename degrades to the interception layers only). |
 
 ## 5. Safety valves and failure modes
@@ -306,7 +308,7 @@ VALID and make the plugin completely INERT — no gates, no denies, no primer in
 no description hint, no config problems. Enforcement exists ONLY via explicit
 configuration. The canonical owner setup (the pre-flip defaults plus the post-flip
 deltas — currently `patch` added to the gated tool set and the dead background option
-retired: all 34 option values including the message templates, the COMPLIANCE_WARNING
+retired: all 36 option values including the message templates, the COMPLIANCE_WARNING
 trailer, and the PRIMER text) lives in
 [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
@@ -330,6 +332,7 @@ Every guard runs ONLY when its configuration makes it meaningful:
 | 11 | MCP→skill gate | per `gates.mcpRequirements` entries |
 | 12 | Primer injection | resolved `primer.text` non-empty |
 | 13 | Description hint | `dispatch.tools` non-empty AND `messages.descriptionHint` non-empty |
+| 14 | Argument-equality locks | `gates.argumentRules` non-empty; invalid entries fail closed (recoverable targets CONFIG-ERROR, non-array denies every call) |
 
 CONFIG-ERROR denies remain hardcoded (they report the config itself — never
 configurable). A firing guard whose deny template is `""` still DENIES: the text falls
@@ -377,19 +380,18 @@ back to the hardcoded generic line (§3).
   `scripts/probe-options.sh` for the end-to-end options probe (activation-class
   evidence). Live install untouched.
 
-### 6.2 Option table (34 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (36 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
 behavior tables describe. Any of them can be overridden per install.
 
-Count truth: the CURRENT authoritative count is **34 options in 8 groups** — owned by
-the fixture and asserted by `tests/setup-parity.test.ts` (8 groups / 34 option values).
-The table's ordinals run 1–36 with two known holes (rows 3 and 24 — a pre-existing
-cosmetic issue, PR-2b parked); the numbering is NOT a claim of 36 options. Plan
-**targets** (explicitly not current state): P0 final **36 options in 8 groups** (PR-6
-adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
-**51 in 11**. The historical 36-options-in-7-groups figure is superseded.
+Count truth: the CURRENT authoritative count is **36 options in 8 groups** — owned by
+the fixture and asserted by `tests/setup-parity.test.ts` (8 groups / 36 option values).
+The table's ordinals run 1–36 with two known holes (rows 3 and 24) plus the `11b` /
+`32b` rows added with the option (P0-8); count the rows, not the ordinals. Plan
+**targets** (explicitly not current state): P1 **51 in 11**; P2 **51 in 11**. The
+historical 36-options-in-7-groups figure is superseded.
 
 | :-- | Option | Type | Canonical value (fixture) | Effect when overridden |
 | :-- | :-- | :-- | :-- | :-- |
@@ -403,6 +405,7 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
 | 9 | `gates.mcpRequirements` | `Array<{prefix, skill}>` | 2 entries (`context7`→context7-mcp, `adb_mcp`→adb-mcp) | The ext-7.1 MCP→skill prefix table; every prefix also extends the gated set; `[]` = valid, the MCP→skill gate is inert. Per-skill usage hints stay keyed by skillId (`messages.mcpSkillHints`) — an unknown skill gets the generic hint |
 | 10 | `gates.readTargets` | `Array<{key, suffix}>` | 3 entries (memory → `.config/opencode/MEMORY.md`; workflow → `…/topics/workflow.md`; workflow-git-pr → `…/topics/workflow-git-pr.md`) | Which `read` calls count as compliance (suffix match after `~`-expansion, absolute and `~/` forms both kept) and what the gates demand: the **`memory` key** is the base-gate read, every **other key** is demanded on the dispatch path; `[]` = valid, the read prerequisite is inert |
 | 11 | `gates.memoryMandatePattern` | `string` (regex source, flags `iu`) | `"(MEMORY\\.md\|memory/(topics\|projects)\|global memory)"` | The ext-6.1 fresh-brief keyword check (compiled at setup, never per call); `""` (the built-in default) = the check is off. The canonical pattern is English-only; the `u` flag keeps custom Unicode sources possible (`\p{L}` for Cyrillic). An invalid/uncompilable source fails **only the memory-mandate check** closed (its own CONFIG-ERROR) |
+| 11b | `gates.argumentRules` | `Array<{tool, field, equals}>` | 2 entries (`cloakbrowser_cloak_launch`: `humanize=true`, `human_preset="careful"`) | Deterministic argument-equality locks: exact tool match + strict (non-coerced) equality on the named input field; a mismatch denies BEFORE bans/gates with `messages.argumentRuleFail`. `[]` = guard off. Non-empty string `tool`/`field` + a string/number/boolean `equals` required; duplicate `(tool, field)` pairs are invalid. An invalid list fails closed: recoverable targets get a CONFIG-ERROR, a non-array value denies every call; the deny never names the received value |
 | 12 | `structure.blocks` | `Record<key, {name, pattern}>` | Nine entries: five strict canonical keys (`role`/`task`/`context`/`constraints`/`output`, names `Role`…`Output format`, patterns anchored `(?:^\|\n)Header:`) + four tolerant Stitch keys (`stitch_task`/`stitch_context`/`stitch_constraints`/`stitch_output`) | The block vocabulary + matchers (pattern = regex source, compiled with flag `i`; strict patterns rely on `(?:\^\|\n)` because there is no `m` flag); the record is **replaced wholesale**, not merged. An invalid regex source or entry shape fails the structure guard closed with a CONFIG-ERROR naming `structure.blocks.<key>[.pattern]` |
 | 13 | `structure.subagentProfile` | `key[]` (order = deny-message order) | `["role","task","context","constraints","output"]` | The fresh-dispatch block profile; `[]` = valid, fresh dispatches un-checked. **Cross-validated**: a key not present in `structure.blocks` ⇒ structure guard fails closed, CONFIG-ERROR naming `structure.subagentProfile` |
 | 14 | `structure.stitchProfile` | `key[]` | `["stitch_task","stitch_context","stitch_constraints","stitch_output"]` | The MCP (Stitch) profile — no Role; it references the tolerant `stitch_*` keys so the Stitch floor stays 4-key. Same cross-validation rule against `structure.blocks` (names `structure.stitchProfile`) |
@@ -423,6 +426,7 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
 | 30 | `messages.identicalLoopFail` | `string` (template, `{n}`) | §3 row 7 verbatim | The identical-loop deny — **composed WITHOUT the trailer in code regardless of this template's content** (owner ruling 4; a template embedding trailer text is a content bug, caught by e2e tests) |
 | 31 | `messages.chainCapFail` | `string` (template, `{n}` `{cap}`) | §3 row 8 minus trailer | The continuation-chain deny, with the trailer as today |
 | 32 | `messages.mcpSkillFail` | `string` (template, `{tool}` `{skill}` `{hint}`) | §3 row 9 minus trailer | The MCP→skill deny; `{hint}` comes from `messages.mcpSkillHints` |
+| 32b | `messages.argumentRuleFail` | `string` (template, `{tool}` `{field}` `{expected}`) | §3 row 10 minus trailer | The argument-equality deny; `{expected}` renders the configured scalar (`String(equals)`), never the received value |
 | 33 | `messages.mcpSkillHints` | `Record<skill, string>` | 2 entries (context7-mcp, adb-mcp) | Per-skill usage hints substituted into `{hint}`; ANY skill keys are valid (future skills); a missing key → the hardcoded generic `load it before driving this server` |
 | 34 | `messages.descriptionHint` | `string` (template, no `{var}`) | the policy hint verbatim | The one-line hint appended to the first dispatch tool's description at selection time |
 | 35 | `primer.mode` | `"default" \| "replace" \| "append"` | `"default"` | `default` → the configured `primer.text` when present, else nothing (the opt-in flip: there is no shipped primer to pin — a bare `primer.text` IS effective); `replace` → `primer.text` verbatim (explicit form, identical outcome); `append` → built-in default + `"\n\n"` + `primer.text` (the built-in default is `""`, so append resolves to just the text) |
@@ -441,6 +445,12 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
   `structure.stitchPromptTools` / `structure.stitchMinPrompt` errors fail **only the
   Stitch surface** closed; `structure.blocks` / profile errors fail the structure
   check on **both** surfaces (fresh dispatches + Stitch).
+- **Argument locks fail closed (P0-8)**: an invalid `gates.argumentRules` entry is never
+  silently dropped. The resolver records a `gates.argumentRules` problem and keeps the
+  recoverable tool names; a call to a recoverable target gets the CONFIG-ERROR deny at
+  the guard's position, and when no target is recoverable (e.g. the option is not an
+  array) EVERY tool call is denied. Valid rules are enforced even when another gates
+  option is broken.
 - **Cross-validation**: `structure.subagentProfile` / `structure.stitchProfile` keys
   must exist in `structure.blocks` — a reference to an unknown block key is a
   validation failure (CONFIG-ERROR naming the profile path).
@@ -455,8 +465,8 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
   the config-problems part. Sub-option breakage inside a CONFIGURED group still
   produces the CONFIG-ERROR deny at the guard's own position (the group's configured
   scope defines where the deny fires).
-- **Precedence preserved**: bans → gate → MCP gate → structure → memory-mandate →
-  counters, with the group's CONFIG-ERROR deny firing at that guard's own position
+- **Precedence preserved**: argument locks → bans → gate → MCP gate → structure →
+  memory-mandate → counters, with the group's CONFIG-ERROR deny firing at that guard's own position
   (e.g. a zero-state fresh dispatch still receives the normal gate deny, not the
   structure CONFIG-ERROR; a malformed brief receives the structure deny before the
   memory-mandate CONFIG-ERROR).
@@ -478,7 +488,7 @@ adds `gates.argumentRules` + `messages.argumentRuleFail`); P1 **51 in 11**; P2
 - **`{var}` substitution rule (Phase 3)**: each message template accepts exactly the
   placeholders its deny builder substitutes (row 22: none; 23: `{agent}`; 26:
   `{missing}`; 27: `{target}` `{missing}` `{blocks}`; 30: `{n}`; 31: `{n}` `{cap}`;
-  32: `{tool}` `{skill}` `{hint}`; 25/28/29/33/34: none). A configured template
+  32: `{tool}` `{skill}` `{hint}`; 32b: `{tool}` `{field}` `{expected}`; 25/28/29/33/34: none). A configured template
   referencing anything else is caught at resolve time: fallback to the default template
   + problem (the placeholder would otherwise leak into denies verbatim). Trailer
   presence and the identical-loop no-trailer exception are **code rules**, not template

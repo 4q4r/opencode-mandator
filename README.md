@@ -140,7 +140,7 @@ opencode-mandator/
 ├── src/
 │   ├── dispatch-policy.ts        # the plugin — enforcement hooks, PRIMER, deny messages (single source of truth)
 │   ├── defaults.ts               # the EMPTY defaults — the all-off config; unconfigured = completely inert (opt-in)
-│   └── config.ts                 # options resolver — 34 options in 8 groups, hybrid failure semantics
+│   └── config.ts                 # options resolver — 36 options in 8 groups, hybrid failure semantics
 ├── plugin-package/               # package-mode entry — the object-form plugins entry loads THIS directory (carries options)
 │   ├── index.ts                  # re-exports the plugin + test seams from src/
 │   └── package.json              # package manifest (exports "./index.ts")
@@ -184,7 +184,7 @@ file-discovered plugins carry no options:
 {
   "plugins": [
     { "package": "~/projects/opencode-mandator/plugin-package",
-      "options": { /* 34 options in 8 groups — see below */ } }
+      "options": { /* 36 options in 8 groups — see below */ } }
   ]
 }
 ```
@@ -203,12 +203,12 @@ file-discovered plugins carry no options:
 - **Option changes are picked up live; module changes depend on the case** — see the
   four-case restart matrix in [Quick Start → Restart](#3-restart); `opencode service
   restart` is the deterministic catch-all, not the only apply path for option edits.
-- **Option counts** — current authoritative: **34 options in 8 groups**
+- **Option counts** — current authoritative: **36 options in 8 groups**
   (`tests/fixtures/mandator-setup.json` + `tests/setup-parity.test.ts`, which asserts
-  8 groups / 34 option values). Plan **targets** (not current state): P0 final
-  **36 in 8** groups (PR-6 adds `gates.argumentRules` + `messages.argumentRuleFail`);
-  P1 **51 in 11**; P2 **51 in 11**. The historical 36-options-in-7-groups figure is
-  superseded — do not reintroduce it.
+  8 groups / 36 option values; P0-8 added `gates.argumentRules` +
+  `messages.argumentRuleFail`). Plan **targets** (not current state): P1 **51 in 11**;
+  P2 **51 in 11**. The historical 36-options-in-7-groups figure is superseded — do not
+  reintroduce it.
 
 ## 🚀 Quick Start
 

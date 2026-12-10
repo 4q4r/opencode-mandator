@@ -28,7 +28,8 @@ enforcement (the pre-flip defaults plus the documented deltas — currently `pat
 added to the gated tool set, the dead background option retired, and the strict
 nine-key structure vocabulary): the 4-skill +
 3-orchestrator-skill gate with memory-read prerequisites, the ten gated tools, the
-exa substring rule, the MCP→skill prefix table, the strict structure gate
+exa substring rule, the MCP→skill prefix table, the argument-equality owner locks
+(`gates.argumentRules`), the strict structure gate
 (five line-start headers for fresh dispatches + four tolerant Stitch keys), the
 memory-mandate keyword, both circuit breakers with the
 `[chain-cap-override]` escape, the memory-overwrite guard, the full deny-wording set
@@ -58,6 +59,10 @@ with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
             { "prefix": "context7", "skill": "context7-mcp" },
             { "prefix": "adb_mcp",  "skill": "adb-mcp" }
           ],
+          "argumentRules": [
+            { "tool": "cloakbrowser_cloak_launch", "field": "humanize",     "equals": true },
+            { "tool": "cloakbrowser_cloak_launch", "field": "human_preset", "equals": "careful" }
+          ],
           "readTargets": [
             { "key": "memory", "suffix": ".config/opencode/MEMORY.md" },
             { "key": "workflow", "suffix": ".config/opencode/memory/topics/workflow.md" },
@@ -77,7 +82,7 @@ with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
           "memoryIndex": "~/.config/opencode/MEMORY.md",
           "memoryTree": "~/.config/opencode/memory"
         },
-        "messages": { "…12 deny/description templates incl. the COMPLIANCE WARNING trailer — verbatim in the fixture…" : "…" },
+        "messages": { "…13 deny/description templates incl. the COMPLIANCE WARNING trailer — verbatim in the fixture…" : "…" },
         "primer": { "mode": "default", "text": "…the 13-bullet PRIMER v2 — verbatim in the fixture…" }
       }
     }
@@ -94,7 +99,12 @@ Notes:
 - `primer.mode: "default"` + a configured `primer.text` is effective post-flip: the
   default mode injects the configured text (there is no shipped primer anymore).
 - Every unspecified key would stay at its built-in default — which is OFF; that is
-  why the canonical setup spells out all 34 values.
+  why the canonical setup spells out all 36 values.
+- `gates.argumentRules` locks exact tool arguments with strict equality (no coercion,
+  no substring) before any session gate; the canonical CloakBrowser rule requires
+  `humanize: true` and `human_preset: "careful"`. Invalid rules fail closed (the named
+  tools CONFIG-ERROR; a non-array value denies every call), and the deny never echoes
+  the received value.
 - Invalid entries degrade per [`RULES.md` §6.3](RULES.md): enforcement options fail
   that guard closed with a CONFIG-ERROR where the guard is reachable; every problem
   (enforcement pools included) surfaces via the config-problems system part.

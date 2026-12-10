@@ -118,6 +118,7 @@ export const DEFAULTS = deepFreeze({
     tools: [],
     exaSubstring: "", // empty string = the substring rule is off (null also accepted as off)
     mcpRequirements: [],
+    argumentRules: [], // [] = the argument-equality guard is off (inert default)
     readTargets: [],
     memoryMandatePattern: "", // empty = the ext-6.1 memory-mandate check is off
   },
@@ -152,6 +153,7 @@ export const DEFAULTS = deepFreeze({
     identicalLoopFail: "",
     chainCapFail: "",
     mcpSkillFail: "",
+    argumentRuleFail: "",
     mcpSkillHints: {},
     descriptionHint: "",
   },
