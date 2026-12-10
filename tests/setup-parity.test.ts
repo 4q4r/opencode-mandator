@@ -129,14 +129,31 @@ const denyMsg = async (event: any): Promise<string | null> => {
 }
 
 describe("setup parity — the canonical fixture resolves to the owner setup", () => {
-  test("(a) fixture exists, parses, and carries all 8 groups (36 option values)", () => {
+  test("(a) fixture exists, parses, and carries all 11 groups (44 option values)", () => {
     const groups = Object.keys(SETUP).sort()
-    expect(groups).toEqual(["caps", "dispatch", "gates", "messages", "paths", "primer", "skills", "structure"])
-    // Count truth: 36 option values across the 8 groups (34 + gates.argumentRules +
-    // messages.argumentRuleFail). messages.mcpSkillHints is one option (a record).
-    const perGroup = groups.map((g) => Object.keys(SETUP[g] as Record<string, unknown>).length)
-    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(36)
-    expect(perGroup).toEqual([3, 3, 6, 13, 2, 2, 2, 5]) // sorted group order above
+    expect(groups).toEqual([
+      "cache",
+      "caps",
+      "dispatch",
+      "gates",
+      "messages",
+      "monolith",
+      "paths",
+      "primer",
+      "profiles",
+      "skills",
+      "structure",
+    ])
+    // Count truth: 44 option values across the 11 groups. profiles carries six leaf
+    // options (three orchestrator + three subagent) — counted recursively; messages
+    // .mcpSkillHints stays ONE option (a record).
+    const perGroup = groups.map((g) => {
+      const group = SETUP[g] as Record<string, unknown>
+      if (g !== "profiles") return Object.keys(group).length
+      return Object.values(group).reduce((n, section) => n + Object.keys(section as object).length, 0)
+    })
+    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(44)
+    expect(perGroup).toEqual([1, 3, 3, 6, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
     expect(SETUP.primer).toHaveProperty("mode", "default")
     expect(typeof (SETUP.primer as { text: string }).text).toBe("string")
   })
@@ -151,6 +168,13 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(Object.keys(resolved.structure.blocks)).toHaveLength(9)
     expect(resolved.paths).toEqual(ENFORCEMENT_SNAPSHOT.paths)
     expect(resolved.caps).toEqual(ENFORCEMENT_SNAPSHOT.caps)
+    expect(resolved.monolith).toEqual({ position: "append", problems: [] })
+    expect(resolved.cache).toEqual({ ttl: "5m", problems: [] })
+    expect(resolved.profiles).toEqual({
+      orchestrator: { card: false, skills: false, memory: false },
+      subagent: { card: false, baseSkills: [], memoryFromBrief: true },
+      problems: [],
+    })
   })
 
   test("(a) resolved messages pass the fixture texts through verbatim; primer resolves to the fixture PRIMER", () => {
