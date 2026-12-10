@@ -95,10 +95,11 @@ const HOME = os.homedir()
 // ext 5/6.1 fixtures (same shape as the main suite): a compliant fresh brief satisfies
 // structure + memory mandate; a compliant stitch prompt satisfies the 4-block profile.
 const GOOD_PROMPT =
-  "Role: you are a senior Go engineer. Task: fix the race in the ingest loop. " +
-  "Context: the worker pool drops events under load; repro in tests/race_test.go. " +
-  "Constraints: no new dependencies; the public API must stay stable; all tests must pass. " +
-  "Output format: root-cause summary, the diff, and test results. " +
+  "Role: you are a senior Go engineer.\n" +
+  "Task: fix the race in the ingest loop.\n" +
+  "Context: the worker pool drops events under load; repro in tests/race_test.go.\n" +
+  "Constraints: no new dependencies; the public API must stay stable; all tests must pass.\n" +
+  "Output format: root-cause summary, the diff, and test results.\n" +
   "Before starting, read ~/.config/opencode/MEMORY.md and memory/topics/workflow.md; list what you read in your report."
 
 const complyAll = (sid: string) => {
@@ -644,8 +645,8 @@ const RU_BLOCKS = {
   output: { name: "Формат вывода", pattern: "(формат|результат|отч[её]т|итог)" },
 }
 
-// A fully RU structured brief: satisfies the RU block vocabulary + the default
-// memory-mandate pattern («глобальную память» + MEMORY.md).
+// A fully RU structured brief: satisfies the RU block vocabulary + the fixture's
+// English-only memory-mandate pattern (it carries MEMORY.md).
 const RU_BRIEF =
   "Роль: ты — старший Go-инженер. Задача: починить гонку в цикле ingest. " +
   "Контекст: пул воркеров теряет события под нагрузкой; репро в tests/race_test.go. " +
@@ -661,13 +662,15 @@ const RU_BRIEF_NO_OUTPUT =
   "Ограничения: никаких новых зависимостей; публичный API стабилен; все тесты зелёные. " +
   "Перед стартом обязательно прочитай глобальную память ~/.config/opencode/MEMORY.md и memory/topics/*."
 
-// English-structured brief whose memory mandate is RU-ONLY: matches the DEFAULT
-// mandate pattern («глобальную память») but NOT an ASCII-only override pattern.
+// English-structured brief whose memory mandate is RU-ONLY: it passes the strict
+// structure check but matches only the removed Russian alternation — the English-only
+// fixture pattern must deny it.
 const RU_MANDATE_PROMPT =
-  "Role: you are a senior Go engineer. Task: fix the race in the ingest loop. " +
-  "Context: the worker pool drops events under load; repro in tests/race_test.go. " +
-  "Constraints: no new dependencies; the public API must stay stable; all tests must pass. " +
-  "Output format: root-cause summary, the diff, and test results. " +
+  "Role: you are a senior Go engineer.\n" +
+  "Task: fix the race in the ingest loop.\n" +
+  "Context: the worker pool drops events under load; repro in tests/race_test.go.\n" +
+  "Constraints: no new dependencies; the public API must stay stable; all tests must pass.\n" +
+  "Output format: root-cause summary, the diff, and test results.\n" +
   "Перед стартом обязательно прочитай глобальную память и перечисли прочитанное."
 
 // Long (>120 chars) prompt that matches NO default block: the stitch check denies it.
@@ -866,7 +869,14 @@ describe("config Phase 2 — per-option override behavior", () => {
     expect(m).not.toBeNull()
     expect(m!).toContain("prompt-structure check")
     expect(m!).toContain("Формат вывода") // block NAME from the custom vocabulary
-    expect(m!).not.toContain("Output format") // default name gone with the swapped set
+    // The fixed canonical-form tail is always appended; the customizable head must name
+    // only the swapped vocabulary, never the default English block names.
+    const CANONICAL_TAIL =
+      "Required headers are exact, English, at column 1, each on its own line, ending with a colon: " +
+      "Role: / Task: / Context: / Constraints: / Output format:. Then re-run this exact call."
+    expect(m!).toContain(CANONICAL_TAIL)
+    const head = m!.slice(0, m!.indexOf(CANONICAL_TAIL))
+    expect(head).not.toContain("Output format") // default name gone with the swapped set
   })
 
   test("empty subagentProfile [] → fresh dispatches un-checked (later checks still run)", async () => {
@@ -1478,7 +1488,7 @@ describe("config Phase 3 — per-template deny rendering + primer modes (end-to-
     await setupWith({ messages: { structureFail: "BAD BRIEF for {target}: missing {missing}. Use {blocks}." } })
     const sid = "sess-p3-struct"
     complyAll(sid)
-    const m = await freshDispatch(sid, "code-reviewer", "Role: tester. Task: test things thoroughly.")
+    const m = await freshDispatch(sid, "code-reviewer", "Role: tester.\nTask: test things thoroughly.")
     expect(m).not.toBeNull()
     expect(m!).toContain("BAD BRIEF for subagent dispatch: missing Context; Constraints; Output format.")
     expect(m!).toContain("Use Role / Task / Context / Constraints / Output format.")
@@ -1561,7 +1571,11 @@ describe("config Phase 3 — per-template deny rendering + primer modes (end-to-
     await setupWith({ messages: { memoryMandateFail: "NO MEMORY MANDATE. Add it." } })
     const sid = "sess-p3-mandate"
     complyAll(sid)
-    const m = await freshDispatch(sid, "code-reviewer", "Role: tester. Task: test. Context: c. Constraints: none. Output format: report.")
+    const m = await freshDispatch(
+      sid,
+      "code-reviewer",
+      "Role: tester.\nTask: test.\nContext: c.\nConstraints: none.\nOutput format: report.",
+    )
     expect(m).toBe("NO MEMORY MANDATE. Add it." + FIXTURE_TRAILER)
   })
 

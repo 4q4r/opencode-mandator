@@ -60,10 +60,11 @@ const S = "sess-ext3"
 // compliant fresh brief ALSO mandates reading global memory (the GOOD_PROMPT carries the
 // owner's canonical sentence; without it the memory-mandate check would deny).
 const GOOD_PROMPT =
-  "Role: you are a senior Go engineer. Task: fix the race in the ingest loop. " +
-  "Context: the worker pool drops events under load; repro in tests/race_test.go. " +
-  "Constraints: no new dependencies; the public API must stay stable; all tests must pass. " +
-  "Output format: root-cause summary, the diff, and test results. " +
+  "Role: you are a senior Go engineer.\n" +
+  "Task: fix the race in the ingest loop.\n" +
+  "Context: the worker pool drops events under load; repro in tests/race_test.go.\n" +
+  "Constraints: no new dependencies; the public API must stay stable; all tests must pass.\n" +
+  "Output format: root-cause summary, the diff, and test results.\n" +
   "Before starting, read ~/.config/opencode/MEMORY.md and memory/topics/workflow.md; list what you read in your report."
 const GOOD_STITCH_PROMPT =
   "Task: generate a mobile analytics dashboard screen. Context: SaaS fitness app, dark-first " +
@@ -323,6 +324,9 @@ describe("dispatch-policy — port of the wave3-a2 probe suite (gate extensions 
     expect(primer).toContain("human_preset=careful")
     expect(primer).toContain("OWNER-LOCKED")
     expect(primer).toContain("Role / Task / Context / Constraints / Output format")
+    expect(primer).toContain(
+      "Headers are exact and line-start: Role: / Task: / Context: / Constraints: / Output format: — one per line, column 1, colon included; no synonyms, no translations, no Markdown bold or headings.",
+    )
     expect(primer).toContain("no exceptions, not even mechanical fixes")
     expect(primer).toContain("NEVER implements")
   })
@@ -364,6 +368,147 @@ describe("dispatch-policy — ext 5 prompt-structure gate", () => {
     expect(m).toBeNull()
   })
 
+  // P0-7 strict contract: exact English headers at column 1, one per line, colon
+  // included. The patterns compile with flag "i" and no "m" flag, so every strict
+  // pattern anchors (?:^|\n); ROLE:/Output Format: pass as case folding only.
+  const strictBlocks = {
+    role: "Role: you are a senior Go engineer.",
+    task: "Task: fix the race in the ingest loop.",
+    context: "Context: the worker pool drops events under load.",
+    constraints: "Constraints: no new dependencies.",
+    output: "Output format: root-cause summary and the diff.",
+  }
+  const MEMORY_LINE =
+    "Read ~/.config/opencode/MEMORY.md and memory/topics/workflow.md; list what you read in your report."
+  const strictBrief = (over: Partial<typeof strictBlocks> = {}): string =>
+    [
+      over.role ?? strictBlocks.role,
+      over.task ?? strictBlocks.task,
+      over.context ?? strictBlocks.context,
+      over.constraints ?? strictBlocks.constraints,
+      over.output ?? strictBlocks.output,
+      MEMORY_LINE,
+    ].join("\n")
+  const strictDeny = (prompt: string) =>
+    denyMsg({
+      tool: "subagent",
+      sessionID: PE,
+      input: { agent: "code-reviewer", background: true, prompt },
+    })
+
+  test("strict canonical headers at column 1 pass (no true-positive loss)", async () => {
+    expect(await strictDeny(strictBrief())).toBeNull()
+  })
+
+  test("case folding: ROLE: and Output Format: pass through the i flag", async () => {
+    const prompt = [
+      "ROLE: you are a senior Go engineer.",
+      "Task: fix the race in the ingest loop.",
+      "Context: the worker pool drops events under load.",
+      "Constraints: no new dependencies.",
+      "Output Format: root-cause summary and the diff.",
+      MEMORY_LINE,
+    ].join("\n")
+    expect(await strictDeny(prompt)).toBeNull()
+  })
+
+  test("strict fail forms: mid-sentence label, markdown heading/bold, spaced colon", async () => {
+    const cases: Array<[string, string]> = [
+      ["mid-sentence label", strictBrief({ role: "Intro Role: senior engineer." })],
+      ["markdown heading", strictBrief({ role: "## Role: senior engineer." })],
+      ["markdown bold", strictBrief({ role: "**Role:** senior engineer." })],
+      ["spaced colon", strictBrief({ role: "Role : senior engineer." })],
+    ]
+    for (const [name, prompt] of cases) {
+      const m = await strictDeny(prompt)
+      expect(m).not.toBeNull()
+      expect(m!).toContain("Missing required block(s): Role.")
+      expect(m!).toContain("prompt-structure check")
+      expect(m!).not.toContain("The dispatch prompt is missing or empty.")
+    }
+  })
+
+  test("synonyms do not satisfy the canonical blocks", async () => {
+    const cases: Array<[string, string]> = [
+      ["Task", strictBrief({ task: "Goal: fix the race." })],
+      ["Context", strictBrief({ context: "Background: the pool drops events." })],
+      ["Constraints", strictBrief({ constraints: "Requirements: no new dependencies." })],
+      ["Output format", strictBrief({ output: "Deliverable: the diff." })],
+      ["Output format", strictBrief({ output: "Success criteria: tests pass." })],
+    ]
+    for (const [missing, prompt] of cases) {
+      const m = await strictDeny(prompt)
+      expect(m).not.toBeNull()
+      expect(m!).toContain(`Missing required block(s): ${missing}.`)
+    }
+  })
+
+  test("Russian headers deny all five blocks", async () => {
+    const prompt = [
+      "Роль: старший Go-инженер.",
+      "Задача: починить гонку в ingest-цикле.",
+      "Контекст: пул воркеров теряет события под нагрузкой.",
+      "Ограничения: без новых зависимостей.",
+      "Формат вывода: резюме причины и дифф.",
+    ].join("\n")
+    const m = await strictDeny(prompt)
+    expect(m).not.toBeNull()
+    expect(m!).toContain("Missing required block(s): Role; Task; Context; Constraints; Output format.")
+  })
+
+  test("NEEDS_CONTEXT alone does not satisfy the Context: block", async () => {
+    const prompt = [
+      strictBlocks.role,
+      strictBlocks.task,
+      "NEEDS_CONTEXT",
+      strictBlocks.constraints,
+      strictBlocks.output,
+    ].join("\n")
+    const m = await strictDeny(prompt)
+    expect(m).not.toBeNull()
+    expect(m!).toContain("Missing required block(s): Context.")
+  })
+
+  test("all five labels on one line satisfy only the first", async () => {
+    const m = await strictDeny("Role: Task: Context: Constraints: Output format: everything inline.")
+    expect(m).not.toBeNull()
+    expect(m!).toContain("Missing required block(s): Task; Context; Constraints; Output format.")
+  })
+
+  test("structure deny carries the exact-form sentence and fills the placeholders", async () => {
+    const prompt = [
+      strictBlocks.role,
+      strictBlocks.task,
+      strictBlocks.constraints,
+      strictBlocks.output,
+    ].join("\n")
+    const m = await strictDeny(prompt)
+    expect(m).not.toBeNull()
+    expect(m!).toContain("Missing required block(s): Context.")
+    expect(m!).toContain(
+      "Structure the prompt with explicit blocks: Role / Task / Context / Constraints / Output format.",
+    )
+    expect(m!).toContain(
+      "Required headers are exact, English, at column 1, each on its own line, ending with a colon: Role: / Task: / Context: / Constraints: / Output format:. Then re-run this exact call.",
+    )
+    expect(m!).not.toContain("{missing}")
+    expect(m!).not.toContain("{blocks}")
+  })
+
+  test("stitch profile keeps the tolerant four-key vocabulary", async () => {
+    const prompt =
+      "Goal: generate a mobile analytics dashboard screen for a SaaS fitness app with KPI cards and a weekly chart. " +
+      "Background: dark-first brand, existing sidebar navigation, no external images. " +
+      "Must keep WCAG AA contrast and the 8pt spacing grid. " +
+      "Deliverable: one screen with KPI cards, a weekly chart, and a bottom tab bar."
+    const m = await denyMsg({
+      tool: "stitch_edit_screens",
+      sessionID: PE,
+      input: { prompt, projectId: "4044680601076201931" },
+    })
+    expect(m).toBeNull()
+  })
+
   test("brief missing Context and Output → deny lists exactly those two", async () => {
     const m = await denyMsg({
       tool: "subagent",
@@ -371,7 +516,8 @@ describe("dispatch-policy — ext 5 prompt-structure gate", () => {
       input: {
         agent: "code-reviewer",
         background: true,
-        prompt: "You are a Go engineer. Task: fix the race. Constraints: no new deps; tests must pass.",
+        prompt:
+          "Role: you are a Go engineer.\nTask: fix the race.\nConstraints: no new deps; tests must pass.",
       },
     })
     expect(m).not.toBeNull()
@@ -406,6 +552,9 @@ describe("dispatch-policy — ext 5 prompt-structure gate", () => {
     expect(m).not.toBeNull()
     expect(m!).toContain('MCP tool "stitch_generate_screen_from_text"')
     expect(m!).toContain("Missing required block(s): Task; Context; Constraints; Output format.")
+    // {blocks} names only the Stitch profile; the appended canonical list is a superset
+    expect(m!).toContain("Structure the prompt with explicit blocks: Task / Context / Constraints / Output format.")
+    expect(m!).toContain("Required headers are exact, English, at column 1")
   })
 
   test("stitch long structured prompt passes", async () => {
@@ -477,18 +626,21 @@ describe("dispatch-policy — ext 6 wave 1 (memory mandate, memory-overwrite gua
   // Structured brief with NO memory-mandate keyword anywhere (all five blocks present,
   // so the structure check passes and the memory-mandate check is what must fire).
   const STRUCTURED_NO_MEMORY =
-    "Role: you are a senior Go engineer. Task: fix the race in the ingest loop. " +
-    "Context: the worker pool drops events under load. " +
-    "Constraints: no new dependencies; all tests must pass. " +
+    "Role: you are a senior Go engineer.\n" +
+    "Task: fix the race in the ingest loop.\n" +
+    "Context: the worker pool drops events under load.\n" +
+    "Constraints: no new dependencies; all tests must pass.\n" +
     "Output format: root-cause summary and the diff."
 
-  // Russian-language brief: the memory mandate arrives as «обязательно прочти глобальную
-  // память…» — pins the RU alternation of the memory-mandate regex.
+  // Russian-language brief: the memory mandate arrives only as «обязательно прочти
+  // глобальную память…» — with the English-only fixture regex this must DENY (P0-7
+  // removed the legacy Russian alternative).
   const RU_BRIEF =
-    "Role: ты старший Go-инженер. Task: починить гонку в ingest-цикле. " +
-    "Context: пул воркеров теряет события под нагрузкой. " +
-    "Constraints: без новых зависимостей; все тесты должны проходить. " +
-    "Output format: резюме причины и дифф. " +
+    "Role: ты старший Go-инженер.\n" +
+    "Task: починить гонку в ingest-цикле.\n" +
+    "Context: пул воркеров теряет события под нагрузкой.\n" +
+    "Constraints: без новых зависимостей; все тесты должны проходить.\n" +
+    "Output format: резюме причины и дифф.\n" +
     "Перед началом: обязательно прочти глобальную память и перечисли прочитанное в отчёте."
 
   // --- ext 6.1: memory-mandate keyword on fresh dispatch briefs ---
@@ -503,13 +655,14 @@ describe("dispatch-policy — ext 6 wave 1 (memory mandate, memory-overwrite gua
     expect(m!).toContain("COMPLIANCE WARNING")
   })
 
-  test("fresh RU brief mandating «глобальную память» passes the memory-mandate check", async () => {
+  test("English-only memory regex: a RU-only mandate denies", async () => {
     const m = await denyMsg({
       tool: "subagent",
       sessionID: E6,
       input: { agent: "code-reviewer", background: true, prompt: RU_BRIEF },
     })
-    expect(m).toBeNull()
+    expect(m).not.toBeNull()
+    expect(m!).toContain("does not mandate reading global memory")
   })
 
   test("continuation dispatch (sessionID present) is exempt from the memory-mandate check", async () => {
