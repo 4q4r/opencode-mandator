@@ -312,7 +312,7 @@ VALID and make the plugin completely INERT — no gates, no denies, no primer in
 no description hint, no config problems. Enforcement exists ONLY via explicit
 configuration. The canonical owner setup (the pre-flip defaults plus the post-flip
 deltas — currently `patch` added to the gated tool set and the dead background option
-retired: all 45 option values including the message templates, the COMPLIANCE_WARNING
+retired: all 46 option values including the message templates, the COMPLIANCE_WARNING
 trailer, the PRIMER text, and the A0 monolith defaults) lives in
 [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
@@ -338,6 +338,7 @@ Every guard runs ONLY when its configuration makes it meaningful:
 | 13 | Description hint | `dispatch.tools` non-empty AND `messages.descriptionHint` non-empty |
 | 14 | Argument-equality locks | `gates.argumentRules` non-empty; invalid entries fail closed (recoverable targets CONFIG-ERROR, non-array denies every call) |
 | 15 | Leaf-dispatch deny | `gates.leafDispatch: true` AND the calling session is positively identified as a leaf (parent metadata primary, recorded child ids fallback); unidentified sessions are never denied |
+| 16 | Deny audit | `audit.path` non-empty (warn-class observability; off by default) |
 
 CONFIG-ERROR denies remain hardcoded (they report the config itself — never
 configurable). A firing guard whose deny template is `""` still DENIES: the text falls
@@ -385,20 +386,20 @@ back to the hardcoded generic line (§3).
   `scripts/probe-options.sh` for the end-to-end options probe (activation-class
   evidence). Live install untouched.
 
-### 6.2 Option table (45 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (46 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
 behavior tables describe. Any of them can be overridden per install.
 
-Count truth: the CURRENT authoritative count is **45 options in 11 groups** — owned by
-the fixture and asserted by `tests/setup-parity.test.ts` (11 groups / 45 option values,
+Count truth: the CURRENT authoritative count is **46 options in 12 groups** — owned by
+the fixture and asserted by `tests/setup-parity.test.ts` (12 groups / 46 option values,
 counting the six `profiles.*` leaves through their two sections). P1-1 (PR-7) added the
 eight `profiles` / `monolith` / `cache` options in this table; P1-2 (PR-8) added
-`gates.leafDispatch` (row 11c). The table's ordinals run 1–44 with the historical holes
-(rows 3 and 24) plus the `11b` / `11c` / `32b` rows added with their options; count the
-rows, not the ordinals. Plan **targets** (explicitly not
-current state): P1 **51 in 11**; P2 **51 in 11**. The historical
+`gates.leafDispatch` (row 11c); PR-10 added `audit.path` (row 45). The table's ordinals
+run 1–45 with the historical holes (rows 3 and 24) plus the `11b` / `11c` / `32b` rows
+added with their options; count the rows, not the ordinals. Plan **targets** (explicitly
+not current state): P1 **51 in 12**; P2 **51 in 12**. The historical
 36-options-in-7-groups and 36-options-in-8-groups figures are superseded.
 
 | :-- | Option | Type | Canonical value (fixture) | Effect when overridden |
@@ -448,6 +449,7 @@ current state): P1 **51 in 11**; P2 **51 in 11**. The historical
 | 42 | `profiles.subagent.memoryFromBrief` | `boolean` | `true` | Parses the brief's optional `Memory` block: `~/...` or memory-tree path lines are read and appended; inline excerpts pass through; traversal/outside-tree denies; `false` ignores the block entirely (no reads, no validation) |
 | 43 | `monolith.position` | `"append" \| "prepend"` | `"append"` | `append` = legacy `primer.text` push only, no common card, no cache field (A0, byte-identical to pre-PR-7). `prepend` = exactly one assembled text part unshifted at `event.system[0]` (A1/A2), `primer.text` suppressed, `cache:{type:"ephemeral",ttl:CFG.cache.ttl}`. Invalid ⇒ `"append"` + problem |
 | 44 | `cache.ttl` | `"5m" \| "1h"` | `"5m"` | The ephemeral cache TTL on the prepended monolith part only; config-problem parts never carry a cache field. Invalid ⇒ `"5m"` + problem |
+| 45 | `audit.path` | `string` (path, `~` ok) | `""` | P1-4: non-empty appends ONE JSONL line per deny (schema/rule ids: §7); `""` (the built-in default AND the canonical value) = audit off — no logger, no write attempt. A leading `~` uses the same resolver as `paths.*`. Invalid type ⇒ problem + effective off (never fails enforcement). Rotation is external; the plugin ships none |
 
 ### 6.3 Validation and failure semantics (owner rulings 2026-11-07 — hybrid)
 
@@ -511,6 +513,10 @@ current state): P1 **51 in 11**; P2 **51 in 11**. The historical
   `profiles.subagent.*` are the same class as top-level unknown keys: warn + ignore,
   known sibling keys stay effective, and the profile is NOT degraded. `append` mode reads
   no artifact at all, so a broken `gate-card/` cannot affect A0.
+- **Audit logging fails open (P1-4)**: `audit.path` is warn-class. An invalid type
+  records a problem and keeps the effective default `""` (off); a write failure is
+  swallowed by the fire-and-forget append. The audit can never deny, never weakens a
+  guard, and never changes a deny/allow outcome.
 - **`{var}` substitution rule (Phase 3)**: each message template accepts exactly the
   placeholders its deny builder substitutes (row 22: none; 23: `{agent}`; 26:
   `{missing}`; 27: `{target}` `{missing}` `{blocks}`; 30: `{n}`; 31: `{n}` `{cap}`;
@@ -630,3 +636,60 @@ Assembly rules:
 - No dynamic token (date, session/parent id, model/provider id, cwd/project/git,
   request id, quota, task text, config problems) is ever placed inside the cached
   monolith text; the artifacts are a closed vocabulary verified by tests.
+
+## 7. Optional deny audit log (P1-4)
+
+`audit.path` turns on a structured JSONL deny log. The default `""` = off: no logger is
+created and no write is attempted. A non-empty value is a file path; a leading `~` is
+expanded with the same resolver as `paths.*`. The plugin appends **one line per deny**
+at the deny site — never a line for an allow, never a duplicate line for one deny.
+Rotation is an external operator concern: the file grows without bound by design and
+the plugin ships no rotation, retry, batching, or timer.
+
+Fields (exactly these, in this order, one JSON object per line, newline-terminated):
+
+| :-- | Field | Type | Value |
+| :-- | :-- | :-- | :-- |
+| 1 | `ts` | string | ISO 8601 timestamp, e.g. `2026-12-10T14:00:00.000Z` |
+| 2 | `sid` | string | Hook session id, or the stable placeholder `"unknown"` when absent |
+| 3 | `tool` | string | Tool name as seen by the gate |
+| 4 | `rule` | string | Stable rule id (table below) |
+| 5 | `detail` | object | `{}` except structure denies: `{"missing": [<canonical labels>]}` (missing keys only) |
+| 6 | `pluginVersion` | string | `PLUGIN_VERSION` from `package.json` |
+| 7 | `monolithVersion` | string | `MONOLITH_VERSION` from `src/version.ts` |
+
+Privacy: prompt/brief text, tool arguments, file contents, env vars, secrets, and input
+paths are never written. The structure `detail.missing` array carries block labels only.
+
+Fail-open: `fs.promises.appendFile(...).catch(() => {})`, never awaited before the deny
+returns. A write failure (missing directory, permission, or a path whose parent is a
+regular file) cannot change the deny/allow outcome, throw, or create an unhandled
+rejection; there is no retry loop. An invalid `audit.path` type is a config problem with
+the effective default `""` (off) — the audit is warn-class and never fails enforcement
+closed.
+
+### 7.1 Rule ids
+
+| :-- | Rule id | Deny class |
+| :-- | :-- | :-- |
+| 1 | `config-error` | Any CONFIG-ERROR deny (invalid options fail a guard closed) |
+| 2 | `argument-rule` | `gates.argumentRules` equality lock |
+| 3 | `dispatch-ban` | Forbidden agent |
+| 4 | `agent-missing` | Missing/empty agent on a dispatch |
+| 5 | `leaf-dispatch` | A positively identified leaf attempted to dispatch |
+| 6 | `skill-gate` | Missing mandatory/orchestrator skill(s) |
+| 7 | `read-gate` | Missing memory-read prerequisite(s) only |
+| 8 | `mcp-requirement` | MCP tool driven without its required skill |
+| 9 | `structure` | Prompt-structure check (dispatch + Stitch surfaces) |
+| 10 | `memory-mandate` | Fresh brief does not mandate reading global memory |
+| 11 | `identical-loop` | Identical-dispatch circuit breaker |
+| 12 | `chain-cap` | Continuation-chain cap |
+| 13 | `memory-outside` | Memory block path outside the configured tree |
+| 14 | `memory-overwrite` | Whole-file write over an existing memory file |
+
+Every deny return site emits exactly one rule id; a deny path with no event is a defect
+(covered by `tests/audit-log.test.ts`). Example line:
+
+```json
+{"ts":"2026-12-10T14:00:00.000Z","sid":"ses_abc","tool":"shell","rule":"skill-gate","detail":{},"pluginVersion":"0.1.0","monolithVersion":"2"}
+```

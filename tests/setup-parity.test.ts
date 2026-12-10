@@ -131,9 +131,10 @@ const denyMsg = async (event: any): Promise<string | null> => {
 }
 
 describe("setup parity — the canonical fixture resolves to the owner setup", () => {
-  test("(a) fixture exists, parses, and carries all 11 groups (45 option values)", () => {
+  test("(a) fixture exists, parses, and carries all 12 groups (46 option values)", () => {
     const groups = Object.keys(SETUP).sort()
     expect(groups).toEqual([
+      "audit",
       "cache",
       "caps",
       "dispatch",
@@ -146,16 +147,17 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
       "skills",
       "structure",
     ])
-    // Count truth: 45 option values across the 11 groups. profiles carries six leaf
+    // Count truth: 46 option values across the 12 groups. profiles carries six leaf
     // options (three orchestrator + three subagent) — counted recursively; messages
-    // .mcpSkillHints stays ONE option (a record). P1-2 added gates.leafDispatch.
+    // .mcpSkillHints stays ONE option (a record). P1-2 added gates.leafDispatch;
+    // PR-10 added audit.path.
     const perGroup = groups.map((g) => {
       const group = SETUP[g] as Record<string, unknown>
       if (g !== "profiles") return Object.keys(group).length
       return Object.values(group).reduce((n, section) => n + Object.keys(section as object).length, 0)
     })
-    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(45)
-    expect(perGroup).toEqual([1, 3, 3, 7, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
+    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(46)
+    expect(perGroup).toEqual([1, 1, 3, 3, 7, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
     expect(SETUP.primer).toHaveProperty("mode", "default")
     expect(typeof (SETUP.primer as { text: string }).text).toBe("string")
   })
@@ -172,6 +174,7 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(resolved.caps).toEqual(ENFORCEMENT_SNAPSHOT.caps)
     expect(resolved.monolith).toEqual({ position: "append", problems: [] })
     expect(resolved.cache).toEqual({ ttl: "5m", problems: [] })
+    expect(resolved.audit).toEqual({ path: "", problems: [] })
     expect(resolved.profiles).toEqual({
       orchestrator: { card: false, skills: false, memory: false },
       subagent: { card: false, baseSkills: [], memoryFromBrief: true },

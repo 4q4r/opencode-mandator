@@ -89,6 +89,7 @@ with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
         },
         "monolith": { "position": "append" },
         "cache": { "ttl": "5m" },
+        "audit": { "path": "" },
         "messages": { "…13 deny/description templates incl. the COMPLIANCE WARNING trailer — verbatim in the fixture…" : "…" },
         "primer": { "mode": "default", "text": "…the 13-bullet PRIMER v2 — verbatim in the fixture…" }
       }
@@ -106,7 +107,7 @@ Notes:
 - `primer.mode: "default"` + a configured `primer.text` is effective post-flip: the
   default mode injects the configured text (there is no shipped primer anymore).
 - Every unspecified key would stay at its built-in default — which is OFF; that is
-  why the canonical setup spells out all 45 values. The `monolith` / `cache` /
+  why the canonical setup spells out all 46 values. The `monolith` / `cache` /
   `profiles` values shown are the A0 defaults: `append` keeps the legacy primer path,
   so the canonical setup's live behavior is unchanged until the monolith is enabled.
 - `gates.argumentRules` locks exact tool arguments with strict equality (no coercion,
@@ -297,3 +298,40 @@ The rollout copy of this block (with `"ttl": "5m"`) is tracked in
 `opencode service restart` (or the module re-import) is the owner's apply step. The
 `profiles.subagent.*` values are validated but inert until P1-2 — the leaf block is
 never injected in this release.
+
+## 5. Deny audit log (P1-4)
+
+**What changes:** every deny is appended to a JSONL file. The default is `""` = off — no
+file is created and no write is attempted. Add the group to the canonical setup:
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc — canonical setup plus the deny audit
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "~/.local/share/opencode-mandator/plugin-package",
+      "options": {
+        // … the canonical setup (fixture) with this audit override:
+        "audit": { "path": "~/.local/share/opencode/mandator-audit.jsonl" }
+      }
+    }
+  ]
+}
+```
+
+Each deny appends exactly one line —
+
+```json
+{"ts":"2026-12-10T14:00:00.000Z","sid":"ses_abc","tool":"edit","rule":"skill-gate","detail":{},"pluginVersion":"0.1.0","monolithVersion":"2"}
+```
+
+— with the schema and stable rule ids specified in [`RULES.md` §7](RULES.md). No prompt
+text, tool arguments, file contents, env vars, secrets, or input paths are logged. The
+append is fire-and-forget and fail-open: an unwritable path never blocks or changes
+enforcement, and an invalid `audit.path` type keeps the audit off with a config problem.
+A leading `~` is expanded like every other path option.
+
+**Rotation is external.** The plugin appends forever and ships no rotation code. Rotate
+with the operator's own tooling (`logrotate`, a cron `mv`, or a size-managed location) —
+or point `audit.path` at a file the host already rotates.

@@ -140,7 +140,8 @@ opencode-mandator/
 ├── src/
 │   ├── dispatch-policy.ts        # the plugin — enforcement hooks, PRIMER, deny messages (single source of truth)
 │   ├── defaults.ts               # the EMPTY defaults — the all-off config; unconfigured = completely inert (opt-in)
-│   ├── config.ts                 # options resolver — 45 options in 11 groups, hybrid failure semantics
+│   ├── config.ts                 # options resolver — 46 options in 12 groups, hybrid failure semantics
+│   ├── audit.ts                  # optional JSONL deny audit — stable rule ids, fail-open append (P1-4)
 │   └── version.ts                # PLUGIN_VERSION (from package.json), MONOLITH_VERSION, MONOLITH_SHA256
 ├── gate-card/                    # frozen monolith v2 artifacts (LF, trailing LF) — common card, profile blocks, brief template
 ├── plugin-package/               # package-mode entry — the object-form plugins entry loads THIS directory (carries options)
@@ -160,9 +161,11 @@ opencode-mandator/
 │   ├── opt-in.test.ts            # the INERT suite — no options → no gates, no denies, no primer
 │   ├── setup-parity.test.ts      # canonical setup fixture contract (supersedes defaults-parity)
 │   ├── monolith.test.ts          # monolith v2: artifacts/hashes, A0/A1/A2 assembly, profiles, cache hint
+│   ├── leaf-isolation.test.ts    # leaf identification/deny; gates.leafDispatch semantics
+│   ├── audit-log.test.ts         # JSONL deny audit: one line per deny, redaction, fail-open, default off
 │   ├── probe-original.ts         # the original /tmp probe script, kept as provenance (not run by bun test)
 │   └── fixtures/
-│       └── mandator-setup.json   # canonical owner setup — 11 option groups, the values RULES.md shows
+│       └── mandator-setup.json   # canonical owner setup — 12 option groups, the values RULES.md shows
 ├── docs/
 │   ├── RULES.md                  # normative enforcement spec: gated set, prerequisites, deny messages
 │   ├── BRIEFS.md                 # normative dispatch-brief specification (per-block content bar)
@@ -187,13 +190,13 @@ file-discovered plugins carry no options:
 {
   "plugins": [
     { "package": "~/projects/opencode-mandator/plugin-package",
-      "options": { /* 45 options in 11 groups — see below */ } }
+      "options": { /* 46 options in 12 groups — see below */ } }
   ]
 }
 ```
 
 - **Canonical setup** — [`tests/fixtures/mandator-setup.json`](tests/fixtures/mandator-setup.json):
-  11 option groups (`dispatch`, `skills`, `gates`, `structure`, `caps`, `paths`,
+  12 option groups (`audit`, `dispatch`, `skills`, `gates`, `structure`, `caps`, `paths`,
   `messages`, `primer`, `profiles`, `monolith`, `cache`) carrying the pre-flip defaults
   plus the post-flip deltas (`patch` added to the gated tool set, the dead background
   option retired); the owner setup RULES.md documents. The monolith keys stay at their
@@ -216,20 +219,20 @@ file-discovered plugins carry no options:
 - **Option changes are picked up live; module changes depend on the case** — see the
   four-case restart matrix in [Quick Start → Restart](#3-restart); `opencode service
   restart` is the deterministic catch-all, not the only apply path for option edits.
-- **Option counts** — current authoritative: **45 options in 11 groups**
+- **Option counts** — current authoritative: **46 options in 12 groups**
   (`tests/fixtures/mandator-setup.json` + `tests/setup-parity.test.ts`, which asserts
-  11 groups / 45 option values; P0-8 added `gates.argumentRules` +
+  12 groups / 46 option values; P0-8 added `gates.argumentRules` +
   `messages.argumentRuleFail`, P1-1 added the eight `profiles` / `monolith` /
-  `cache` options, and P1-2 added `gates.leafDispatch`). Plan **targets** (not current
-  state): P1 **51 in 11**;
-  P2 **51 in 11**. The historical 36-options-in-7-groups and 36-options-in-8-groups
+  `cache` options, P1-2 added `gates.leafDispatch`, and PR-10 added `audit.path`).
+  Plan **targets** (not current state): P1 **51 in 12**;
+  P2 **51 in 12**. The historical 36-options-in-7-groups and 36-options-in-8-groups
   figures are superseded — do not reintroduce them.
 
 ## 🚀 Quick Start
 
 ### 1. Test & install
 
-Run the suite first: `bun install && bun test` — all five suites must be green.
+Run the suite first: `bun install && bun test` — all seven suites must be green.
 Then install (atomic, symlink-first): `./install.sh` — or force a byte-copy with
 `./install.sh --copy`.
 
@@ -340,8 +343,8 @@ unchanged.
 
 ## ✅ Testing
 
-`bun test` runs five suites against the real `@opencode/plugin` `Plugin.define` wrapper
-with a mock ctx (233 tests, all green):
+`bun test` runs seven suites against the real `@opencode/plugin` `Plugin.define` wrapper
+with a mock ctx (261 tests, all green):
 
 - `tests/dispatch-policy.test.ts` — the wave3-a2 probe suite ported 1:1
   (same events, sessions, and state-mutation order) — gated sets, deny messages, partial
@@ -358,6 +361,12 @@ with a mock ctx (233 tests, all green):
   parity, A1 common-card-only, A2 orchestrator composition and toggles, cache hints,
   degradation to the common card plus a trailing problem, determinism, and the
   leaf-never-injected proof.
+- `tests/leaf-isolation.test.ts` — leaf isolation: parent/child identification, the
+  leaf-dispatch deny (fresh + continuation), unknown sessions never denied, and the
+  `gates.leafDispatch` resolver semantics.
+- `tests/audit-log.test.ts` — the optional JSONL deny audit: default off, exactly one
+  well-typed line per deny, allow paths write nothing, redaction, fail-open on an
+  unwritable path, structure `detail.missing`, and an invalid `audit.path` effective off.
 
 Live probes (runtime facts bun cannot see; not part of `bun test`):
 `scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, and

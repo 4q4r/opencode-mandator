@@ -10,7 +10,8 @@ import {
   fill,
 } from "./defaults.ts"
 import { resolveOptions, type ResolvedConfig } from "./config.ts"
-import { MONOLITH_VERSION } from "./version.ts"
+import { AUDIT_RULES, createAuditLogger, type AuditLogger, type AuditRule } from "./audit.ts"
+import { MONOLITH_VERSION, PLUGIN_VERSION } from "./version.ts"
 
 // OpenCode V2 enforcement plugin — wave3-a2 + gate extensions 1-5 (owner decisions).
 // Deterministic enforcement of owner dispatch policy; the model cannot forget these.
@@ -27,8 +28,9 @@ import { MONOLITH_VERSION } from "./version.ts"
 // (cross-validated against blocks) / structure.stitchPromptTools / structure.stitchMinPrompt,
 // paths.memoryIndex / paths.memoryTree. Flexibility Phase 3 (owner-approved,
 // 2026-11-07) wires the PRESENTATION groups (+14; 34 total after Phase 3), and P0-8
-// adds gates.argumentRules + messages.argumentRuleFail (36 total — the taxonomy is
-// complete): messages.* (13 deny/description templates consumed by the deny builders
+// adds gates.argumentRules + messages.argumentRuleFail (36 total at P0-8; 45 after
+// PR-7/PR-8, 46 with PR-10's audit.path): messages.* (13 deny/description templates
+// consumed by the deny builders
 // via fill(); an unknown {var} ⇒ fallback to the default template + problem) and
 // primer.mode/text ("default" → DEFAULTS.primer.text verbatim; "replace" → configured
 // text verbatim; "append" → default + "\n\n" + configured). Presentation problems are
@@ -122,6 +124,12 @@ import { MONOLITH_VERSION } from "./version.ts"
 //      (D-I6). No mappings for the five skill-less MCP servers
 //      (zai-mcp-server, cloakbrowser, stitch, ssh-any, circumvention-corpus) —
 //      docs/BACKLOG.md.
+//  14. Optional deny audit (P1-4, PR-10): `audit.path` (default "" = off) appends ONE
+//      JSONL line per deny AT THE DENY SITE (ts/sid/tool/rule/detail/pluginVersion/
+//      monolithVersion; never input text). The append is fire-and-forget
+//      (`appendFile(...).catch`), never awaited, and can never change a decision;
+//      rotation is external. Stable rule ids live in src/audit.ts, documented in
+//      docs/RULES.md §7.
 //
 // Safety valves:
 //   - OPENCODE_ENFORCE_OFF=1 disables all plugin behavior (checked per hook call).
@@ -716,6 +724,20 @@ export default Plugin.define({
       (ctx as { options?: unknown } | undefined)?.options ?? {},
     )
 
+    // P1-4 (PR-10): optional structured deny audit. "" = off (no logger, no write
+    // attempt). A leading `~` uses the SAME expandTilde resolver as every path option.
+    // The logger is fire-and-forget by construction: it can never change a decision,
+    // never delays the deny, and a write failure is swallowed (docs/RULES.md §7).
+    const AUDIT: AuditLogger | null =
+      CFG.audit.path === "" ? null : createAuditLogger(expandTilde(CFG.audit.path), PLUGIN_VERSION, MONOLITH_VERSION)
+    function auditDeny(
+      event: { tool: string; sessionID?: string },
+      rule: AuditRule,
+      detail?: Record<string, unknown>,
+    ): void {
+      if (AUDIT !== null) AUDIT({ sessionID: event.sessionID, tool: event.tool, rule, detail })
+    }
+
     // P1-1: with `monolith.position:"prepend"` the context hook injects ONE cached
     // first-position system part (common card + enabled orchestrator blocks). The input
     // files are read ONCE here through the _testRead seam; the hook never touches the
@@ -937,30 +959,42 @@ export default Plugin.define({
       // call is denied.
       if (argumentRuleProblems.length > 0) {
         if (argumentRuleTargets.size === 0 || argumentRuleTargets.has(event.tool)) {
+          auditDeny(event, AUDIT_RULES.configError)
           throw new Error(denyConfigError(argumentRuleProblems))
         }
       }
       for (const rule of ARGUMENT_RULES) {
         if (rule.tool !== event.tool) continue
-        if (input[rule.field] !== rule.equals) throw new Error(denyArgumentRule(rule))
+        if (input[rule.field] !== rule.equals) {
+          auditDeny(event, AUDIT_RULES.argumentRule)
+          throw new Error(denyArgumentRule(rule))
+        }
       }
       if (dispatchScope.has(event.tool)) {
         // §C(c): a broken dispatch guard denies affected calls BEFORE evaluating any
         // ban — the ban parameters themselves may be the broken values.
-        if (dispatchBroken) throw new Error(denyConfigError(CFG.dispatch.problems))
+        if (dispatchBroken) {
+          auditDeny(event, AUDIT_RULES.configError)
+          throw new Error(denyConfigError(CFG.dispatch.problems))
+        }
         // ext 6.7: actionable deny for missing/empty agent, BEFORE the general ban —
         // the message teaches agent selection. "general" is a non-empty string, so the
         // ban below still wins for agent === "general". requireAgent=false (option)
         // disables this deny (this layer inert, design §A #4).
-        if (CFG.dispatch.requireAgent && (typeof input.agent !== "string" || input.agent.trim() === ""))
+        if (CFG.dispatch.requireAgent && (typeof input.agent !== "string" || input.agent.trim() === "")) {
+          auditDeny(event, AUDIT_RULES.agentMissing)
           throw new Error(DENY_AGENT_MISSING)
+        }
         // Phase 1: forbiddenAgents is a LIST — deny when the agent matches ANY entry.
-        if (typeof input.agent === "string" && forbiddenAgents.includes(input.agent))
+        if (typeof input.agent === "string" && forbiddenAgents.includes(input.agent)) {
+          auditDeny(event, AUDIT_RULES.dispatchBan)
           throw new Error(denyGeneral(input.agent))
+        }
         // P1-2 (R-PR8-1): a positively identified leaf must not dispatch — fresh or
         // continuation alike. Runs after the bans/missing-agent checks and before the
         // skill gate/structure/memory-mandate/loop-breaker chain.
         if (CFG.gates.leafDispatch && (await isLeafSession(event.sessionID, ctx.session))) {
+          auditDeny(event, AUDIT_RULES.leafDispatch)
           throw new Error(DENY_LEAF_DISPATCH)
         }
       }
@@ -972,7 +1006,10 @@ export default Plugin.define({
         // naming the failing paths — the compliance prerequisites cannot be evaluated
         // against untrusted parameters. (Dispatch bans above keep precedence.)
         const gateConfigProblems = [...CFG.skills.problems, ...CFG.gates.problems]
-        if (gateConfigProblems.length > 0) throw new Error(denyConfigError(gateConfigProblems))
+        if (gateConfigProblems.length > 0) {
+          auditDeny(event, AUDIT_RULES.configError)
+          throw new Error(denyConfigError(gateConfigProblems))
+        }
         const missing = gateMissing(
           event.sessionID,
           dispatchScope.has(event.tool),
@@ -981,6 +1018,10 @@ export default Plugin.define({
           readTargetTable,
         )
         if (missing.length > 0) {
+          auditDeny(
+            event,
+            missing.some((item) => item.startsWith('skill "')) ? AUDIT_RULES.skillGate : AUDIT_RULES.readGate,
+          )
           throw new Error(denyGateMissing(missing))
         }
         // ext 7.1: MCP→skill gate — AFTER the base skill/memory gate, BEFORE the ext-5
@@ -991,6 +1032,7 @@ export default Plugin.define({
         // gates.mcpRequirements option; per-skill hints stay keyed by skillId.
         for (const { prefix, skill } of mcpRequirements) {
           if (event.tool.startsWith(prefix) && !loadedSkills.get(event.sessionID)?.has(skill)) {
+            auditDeny(event, AUDIT_RULES.mcpRequirement)
             throw new Error(denyMcpSkill(event.tool, skill))
           }
         }
@@ -1005,10 +1047,14 @@ export default Plugin.define({
           // §C(c) Phase 2: a broken structure guard denies at its own position (after
           // the gate, before memory-mandate) — the check cannot run, so nothing passes
           // unvalidated. Zero-state calls still receive the normal gate deny above.
-          if (structureBroken || blocks === null) throw new Error(denyConfigError(CFG.structure.problems))
+          if (structureBroken || blocks === null) {
+            auditDeny(event, AUDIT_RULES.configError)
+            throw new Error(denyConfigError(CFG.structure.problems))
+          }
           const missing = missingBlocks(prompt, subagentProfile, blocks)
           if (missing.length > 0) {
             const prefix = prompt === "" ? "The dispatch prompt is missing or empty. " : ""
+            auditDeny(event, AUDIT_RULES.structure, { missing })
             throw new Error(prefix + denyStructure("subagent dispatch", missing, subagentProfile, blocks))
           }
           // ext 6.1: fresh briefs must mandate reading global memory — AFTER the
@@ -1017,8 +1063,14 @@ export default Plugin.define({
           // dispatch already passed. Opt-in flip: an empty pattern means the check is
           // OFF (skip); an INVALID pattern still fails ONLY this check closed (its own
           // CONFIG-ERROR at its own position).
-          if (memoryMandateBroken) throw new Error(denyConfigError(CFG.gates.memoryMandateProblems))
-          if (memoryMandateRe !== null && !memoryMandateRe.test(prompt)) throw new Error(DENY_MEMORY_MANDATE)
+          if (memoryMandateBroken) {
+            auditDeny(event, AUDIT_RULES.configError)
+            throw new Error(denyConfigError(CFG.gates.memoryMandateProblems))
+          }
+          if (memoryMandateRe !== null && !memoryMandateRe.test(prompt)) {
+            auditDeny(event, AUDIT_RULES.memoryMandate)
+            throw new Error(DENY_MEMORY_MANDATE)
+          }
           // ext 6.4: identical-dispatch circuit breaker — LAST check on the fresh path,
           // after the structure and memory-mandate checks (compliance-teaching denies
           // keep precedence: a loop of malformed briefs keeps receiving the structure
@@ -1054,11 +1106,12 @@ export default Plugin.define({
             // structure and memory-mandate checks still run first).
             pair.count += 1
             if (pair.count >= identicalCap) {
-              throw new Error(
-                CFG.caps.identicalProblems.length > 0
-                  ? denyConfigError(CFG.caps.identicalProblems)
-                  : denyIdenticalLoop(pair.count),
-              )
+              if (CFG.caps.identicalProblems.length > 0) {
+                auditDeny(event, AUDIT_RULES.configError)
+                throw new Error(denyConfigError(CFG.caps.identicalProblems))
+              }
+              auditDeny(event, AUDIT_RULES.identicalLoop)
+              throw new Error(denyIdenticalLoop(pair.count))
             }
           }
         } else {
@@ -1091,10 +1144,18 @@ export default Plugin.define({
             // no escape marker is accepted: chainOverrideRe is null and every
             // over-cap continuation denies — with the normal chain deny (no escape).
             if (count > chainCap) {
-              if (CFG.caps.chainMaxProblems.length > 0) throw new Error(denyConfigError(CFG.caps.chainMaxProblems))
-              if (CFG.caps.markerProblems.length > 0) throw new Error(denyConfigError(CFG.caps.markerProblems))
-              if (chainOverrideRe === null || !chainOverrideRe.test(prompt))
+              if (CFG.caps.chainMaxProblems.length > 0) {
+                auditDeny(event, AUDIT_RULES.configError)
+                throw new Error(denyConfigError(CFG.caps.chainMaxProblems))
+              }
+              if (CFG.caps.markerProblems.length > 0) {
+                auditDeny(event, AUDIT_RULES.configError)
+                throw new Error(denyConfigError(CFG.caps.markerProblems))
+              }
+              if (chainOverrideRe === null || !chainOverrideRe.test(prompt)) {
+                auditDeny(event, AUDIT_RULES.chainCap)
                 throw new Error(denyContinuationChain(count, chainCap))
+              }
             }
           }
         }
@@ -1105,6 +1166,7 @@ export default Plugin.define({
           const prompt = typeof input.prompt === "string" ? input.prompt : ""
           const resolvedMemory = resolveMemoryBlock(prompt, CFG.paths.memoryTree)
           if (resolvedMemory.kind === "outside") {
+            auditDeny(event, AUDIT_RULES.memoryOutside)
             throw new Error(
               `DENIED by dispatch-policy plugin: Memory path ${resolvedMemory.path} is outside the configured memory tree.` +
                 COMPLIANCE_WARNING,
@@ -1117,14 +1179,17 @@ export default Plugin.define({
         // broken stitch knobs (tools list / floor) fail only this surface. The combined
         // CONFIG-ERROR names every failing path.
         const stitchConfigProblems = [...CFG.structure.problems, ...CFG.structure.stitchProblems]
-        if (stitchConfigProblems.length > 0 || blocks === null)
+        if (stitchConfigProblems.length > 0 || blocks === null) {
+          auditDeny(event, AUDIT_RULES.configError)
           throw new Error(denyConfigError(stitchConfigProblems))
+        }
         const prompt = typeof input.prompt === "string" ? input.prompt : ""
         // Opt-in flip: stitchMinPrompt null = the floor is off (the check never fires);
         // an empty stitchProfile yields no missing blocks (vacuous pass) either way.
         if (stitchMinPrompt !== null && prompt.length >= stitchMinPrompt) {
           const missing = missingBlocks(prompt, stitchProfile, blocks)
           if (missing.length > 0) {
+            auditDeny(event, AUDIT_RULES.structure, { missing })
             throw new Error(denyStructure(`MCP tool "${event.tool}"`, missing, stitchProfile, blocks))
           }
         }
@@ -1151,6 +1216,7 @@ export default Plugin.define({
           // never used to widen or narrow the surface); other writes pass.
           if (pathsBroken) {
             if (isGlobalMemoryPath(p, DEFAULT_MEMORY_INDEX_PATH, DEFAULT_MEMORY_TREE_PATH)) {
+              auditDeny(event, AUDIT_RULES.configError)
               throw new Error(denyConfigError(CFG.paths.problems))
             }
           } else if (
@@ -1164,7 +1230,10 @@ export default Plugin.define({
             } catch {
               exists = false // stat failure → allow (documented fail-open hygiene backstop)
             }
-            if (exists) throw new Error(DENY_MEMORY_OVERWRITE)
+            if (exists) {
+              auditDeny(event, AUDIT_RULES.memoryOverwrite)
+              throw new Error(DENY_MEMORY_OVERWRITE)
+            }
           }
         }
       }

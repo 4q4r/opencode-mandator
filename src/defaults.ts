@@ -7,9 +7,9 @@
 // pre-flip DEFAULTS plus the post-flip deltas) for the owner's opencode.json.
 //
 // OFF representations per group: empty arrays (dispatch/skills/gates/structure lists),
-// "" (exaSubstring / memoryMandatePattern / chainOverrideMarker / paths / every message
-// template), {} (blocks, mcpSkillHints), null (caps.identicalMax / caps.chainMax /
-// structure.stitchMinPrompt), false (requireAgent), and primer
+// "" (exaSubstring / memoryMandatePattern / chainOverrideMarker / paths / audit.path /
+// every message template), {} (blocks, mcpSkillHints), null (caps.identicalMax /
+// caps.chainMax / structure.stitchMinPrompt), false (requireAgent), and primer
 // { mode: "default", text: "" } → nothing injected. Empty/absent is VALID everywhere;
 // validation rules (types, regex compilability, cross-refs) stand.
 //
@@ -164,6 +164,9 @@ export const DEFAULTS = deepFreeze({
   },
   cache: {
     ttl: "5m", // ephemeral cache-hint TTL for the prepended monolith part
+  },
+  audit: {
+    path: "", // "" = deny audit logging off (no file, no write attempt)
   },
   messages: {
     // Every template empty: a firing guard without a template still DENIES — the deny
