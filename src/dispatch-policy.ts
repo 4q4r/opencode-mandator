@@ -9,7 +9,8 @@ import {
   buildMemoryMandateRe,
   fill,
 } from "./defaults.ts"
-import { resolveOptions } from "./config.ts"
+import { resolveOptions, type ResolvedConfig } from "./config.ts"
+import { MONOLITH_VERSION } from "./version.ts"
 
 // OpenCode V2 enforcement plugin — wave3-a2 + gate extensions 1-5 (owner decisions).
 // Deterministic enforcement of owner dispatch policy; the model cannot forget these.
@@ -298,6 +299,14 @@ export const _testStat = {
   },
 }
 
+// P1-1 monolith input seam: setup reads every frozen artifact + profile input ONCE
+// through this seam and caches the assembled text; the context hook never touches the
+// filesystem. Tests stub fn (same object-with-fn convention as _testStat) so profile
+// composition is hermetic and real user files are never read.
+export const _testRead = {
+  fn: (p: string | URL): string => fs.readFileSync(p, "utf8"),
+}
+
 // Per-session compliance state; cleared on server restart (fail-closed: sessions
 // re-gate after a restart) and on every plugin hot-reload (setup re-runs). Only
 // completed `skill` and `read` executions are recorded (execute.after with status
@@ -392,6 +401,84 @@ function enforcementDisabled(): boolean {
   return process.env.OPENCODE_ENFORCE_OFF === "1"
 }
 
+// P1-1 (PR-7): frozen monolith artifacts live in gate-card/ next to src/ and are
+// versioned by MONOLITH_VERSION. Setup reads them through the _testRead seam once and
+// caches the assembled text; the context hook reuses it for every agent-loop request.
+type MonolithArtifact = "common-card" | "orchestrator-profile" | "brief-template"
+
+function monolithArtifactPath(base: MonolithArtifact): URL {
+  return new URL(`../gate-card/${base}-v${MONOLITH_VERSION}.txt`, import.meta.url)
+}
+
+// Deterministic section join: every cached part loses only its trailing newlines; the
+// sections are separated by one blank line and the final text ends with exactly one LF.
+// For A1 (the common card alone) the result reproduces the frozen file byte-for-byte.
+function joinMonolithSections(parts: readonly string[]): string {
+  return parts.map((p) => p.replace(/\n+$/, "")).join("\n\n") + "\n"
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+type MonolithBuild = { text: string; problems: string[] }
+
+function buildMonolith(cfg: ResolvedConfig): MonolithBuild {
+  let card: string
+  try {
+    card = _testRead.fn(monolithArtifactPath("common-card"))
+  } catch (e) {
+    return {
+      text: "",
+      problems: [`monolith: gate-card common card unreadable (${errorText(e)}); no monolith injected`],
+    }
+  }
+  // Any invalid profile option degrades the whole profile to the common card only; the
+  // resolver already recorded why (profiles.problems trails via the config-problems part).
+  if (cfg.profiles.problems.length > 0) return { text: card, problems: [] }
+
+  const orch = cfg.profiles.orchestrator
+  const parts: string[] = [card]
+  let stage = "profiles.orchestrator"
+  try {
+    if (orch.card) {
+      stage = "profiles.orchestrator.card"
+      parts.push(_testRead.fn(monolithArtifactPath("orchestrator-profile")))
+    }
+    if (orch.skills) {
+      stage = "profiles.orchestrator.skills"
+      // Deterministic order: skills.mandatory, then skills.orchestrator, duplicates removed.
+      const ids = [...new Set([...cfg.skills.mandatory, ...cfg.skills.orchestrator])]
+      for (const id of ids) {
+        if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error(`invalid skill id "${id}"`)
+        parts.push(_testRead.fn(path.join(os.homedir(), ".config", "opencode", "skills", id, "SKILL.md")))
+      }
+    }
+    if (orch.memory) {
+      stage = "profiles.orchestrator.memory"
+      if (cfg.paths.memoryIndex.trim() === "" || cfg.paths.memoryTree.trim() === "") {
+        throw new Error("profiles.orchestrator.memory requires non-empty paths.memoryIndex and paths.memoryTree")
+      }
+      const tree = expandTilde(cfg.paths.memoryTree)
+      parts.push(_testRead.fn(expandTilde(cfg.paths.memoryIndex)))
+      parts.push(_testRead.fn(path.join(tree, "topics", "workflow.md")))
+      parts.push(_testRead.fn(path.join(tree, "topics", "workflow-git-pr.md")))
+    }
+    if (orch.card || orch.skills || orch.memory) {
+      stage = "profiles.orchestrator"
+      parts.push(_testRead.fn(monolithArtifactPath("brief-template")))
+    }
+    return { text: joinMonolithSections(parts), problems: [] }
+  } catch (e) {
+    return {
+      text: card,
+      problems: [
+        `monolith: ${stage} input unreadable or invalid (${errorText(e)}); profile degraded to the common card only`,
+      ],
+    }
+  }
+}
+
 export default Plugin.define({
   id: "dispatch-policy",
   async setup(ctx) {
@@ -403,6 +490,13 @@ export default Plugin.define({
     const { resolved: CFG, problems: CONFIG_PROBLEMS } = resolveOptions(
       (ctx as { options?: unknown } | undefined)?.options ?? {},
     )
+
+    // P1-1: with `monolith.position:"prepend"` the context hook injects ONE cached
+    // first-position system part (common card + enabled orchestrator blocks). The input
+    // files are read ONCE here through the _testRead seam; the hook never touches the
+    // filesystem and never mutates the cached strings. `append` (the default) keeps the
+    // legacy primer path byte-identical and does not even read the artifacts.
+    const MONOLITH = CFG.monolith.position === "prepend" ? buildMonolith(CFG) : null
 
     // Flexibility Phase 3: presentation groups — the deny builders close over the
     // RESOLVED templates (CFG.messages) instead of DEFAULTS; primer injection uses
@@ -878,6 +972,24 @@ export default Plugin.define({
     // verbatim.
     await ctx.session.hook("context", (event) => {
       if (enforcementDisabled()) return
+      if (CFG.monolith.position === "prepend") {
+        // A1/A2: exactly one first-position part with the ephemeral cache hint; the
+        // legacy primer is NOT injected (the monolith replaces it). Config problems —
+        // including assembly-time profile degradations — always trail it, unsynced.
+        if (MONOLITH !== null && MONOLITH.text !== "") {
+          event.system.unshift({
+            type: "text",
+            text: MONOLITH.text,
+            cache: { type: "ephemeral", ttl: CFG.cache.ttl },
+          })
+        }
+        const trailing = [...CONFIG_PROBLEMS, ...(MONOLITH?.problems ?? [])]
+        if (trailing.length > 0) {
+          event.system.push({ type: "text", text: `dispatch-policy config problems: ${trailing.join("; ")}` })
+        }
+        return
+      }
+      // A0 (append): the legacy primer path is byte-identical to the pre-PR-7 behavior.
       if (CFG.primer.text !== "") {
         event.system.push({ type: "text", text: CFG.primer.text })
       }
