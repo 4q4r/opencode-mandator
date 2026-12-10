@@ -123,6 +123,22 @@ export type ResolvedConfig = {
     memoryTree: string
     problems: string[] // paths errors — the ext-6.6 memory-overwrite guard fails closed
   }
+  // P1-1 (PR-7): monolith assembly options. Warn-class, exactly like the presentation
+  // groups: an invalid value falls back to the safe default and records a problem; the
+  // context hook degrades a broken profile to the common card only (never a deny).
+  profiles: {
+    orchestrator: { card: boolean; skills: boolean; memory: boolean }
+    subagent: { card: boolean; baseSkills: string[]; memoryFromBrief: boolean }
+    problems: string[] // profile validation warnings (card-only fallback)
+  }
+  monolith: {
+    position: "prepend" | "append" // append = A0 (legacy primer); prepend = common-card monolith
+    problems: string[] // invalid position ⇒ fallback "append" + warning
+  }
+  cache: {
+    ttl: "5m" | "1h" // ephemeral cache-hint TTL on the prepended monolith part
+    problems: string[] // invalid TTL ⇒ fallback "5m" + warning
+  }
   caps: {
     identicalMax: number | null
     chainMax: number | null
@@ -158,8 +174,21 @@ export type ResolvedConfig = {
 
 export type ResolveResult = { resolved: ResolvedConfig; problems: string[] }
 
-// Groups recognized by the taxonomy (DEFAULTS) — all wired as of P0-8 (36 options).
-const KNOWN_GROUPS = ["dispatch", "skills", "gates", "caps", "structure", "paths", "messages", "primer"]
+// Groups recognized by the taxonomy (DEFAULTS) — all wired as of P1-1 (44 options in
+// 11 groups; P0-8 closed at 36/8, PR-7 adds monolith/cache/profiles with 8 options).
+const KNOWN_GROUPS = [
+  "dispatch",
+  "skills",
+  "gates",
+  "caps",
+  "structure",
+  "paths",
+  "profiles",
+  "monolith",
+  "cache",
+  "messages",
+  "primer",
+]
 // Known keys per wired group; anything else inside a group is an unknown key (warn+ignore).
 const GROUP_KEYS: Record<string, string[]> = {
   dispatch: ["tools", "forbiddenAgents", "requireAgent"],
@@ -168,6 +197,9 @@ const GROUP_KEYS: Record<string, string[]> = {
   caps: ["identicalMax", "chainMax", "chainOverrideMarker"],
   structure: ["blocks", "subagentProfile", "stitchProfile", "stitchPromptTools", "stitchMinPrompt"],
   paths: ["memoryIndex", "memoryTree"],
+  profiles: ["orchestrator", "subagent"],
+  monolith: ["position"],
+  cache: ["ttl"],
   messages: [
     "complianceWarning",
     "generalBan",
@@ -185,6 +217,10 @@ const GROUP_KEYS: Record<string, string[]> = {
   ],
   primer: ["mode", "text"],
 }
+
+// P1-1: closed value sets for the monolith/cache knobs (presentation-class options).
+const MONOLITH_POSITIONS = ["prepend", "append"] as const
+const CACHE_TTLS = ["5m", "1h"] as const
 
 // Per-template {var} sets (Phase 3): exactly the placeholders each deny builder
 // substitutes (design §A "messages" — vars map 1:1 to today's interpolations). A
@@ -225,11 +261,11 @@ function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((s) => typeof s === "string" && s.length > 0)
 }
 
-// Wired option paths are exactly "group.key" — the lookup key is everything after the
-// first dot; the full path is what problem messages must name (owner ruling 1: the
-// CONFIG-ERROR deny names the option path).
+// Wired option paths are "group.key" (or "group.section.key" for the nested profiles
+// group) — the lookup key is the LEAF after the last dot; the full path is what problem
+// messages must name (owner ruling 1: the CONFIG-ERROR deny names the option path).
 function keyOf(path: string): string {
-  return path.slice(path.indexOf(".") + 1)
+  return path.slice(path.lastIndexOf(".") + 1)
 }
 
 // string[] option: undefined → default; invalid → problem + group consequence + default.
@@ -293,6 +329,25 @@ function stringOption(
     return fallback
   }
   return v
+}
+
+// enumOption (P1-1): a closed value set for the monolith/cache presentation knobs. An
+// invalid value falls back to the SAFE default and records a warning — never a deny.
+function enumOption<T extends string>(
+  raw: Record<string, unknown>,
+  path: string,
+  problems: string[],
+  fallback: T,
+  allowed: readonly T[],
+  consequence: string,
+): T {
+  const v = raw[keyOf(path)]
+  if (v === undefined) return fallback
+  if (typeof v === "string" && (allowed as readonly string[]).includes(v)) return v as T
+  problems.push(
+    `${path} must be one of ${allowed.map((a) => `"${a}"`).join(", ")} (got ${fmtGot(v)}); ${consequence}`,
+  )
+  return fallback
 }
 
 // gates.exaSubstring (design §A #8, as amended by the opt-in flip): "" (the default)
@@ -666,6 +721,32 @@ function resolvePrimer(
   return { text: DEFAULTS.primer.text, problems: primerProblems }
 }
 
+// P1-1 profile section (nested group): warn-class. A non-object section is ignored with
+// a warning (all its defaults apply); structural/type/value errors land in the
+// degradation pool (the monolith builder falls back to the common card). Unknown keys
+// are the SAME class as top-level unknown keys: warn + ignore, never degrade.
+function profileSection(
+  parent: Record<string, unknown>,
+  name: "orchestrator" | "subagent",
+  warnings: string[],
+  profileProblems: string[],
+): Record<string, unknown> {
+  const v = parent[name]
+  if (v === undefined) return {}
+  if (!isPlainObject(v)) {
+    profileProblems.push(
+      `profiles.${name} must be a plain object (got ${fmtGot(v)}); using the profile defaults (monolith profile warning)`,
+    )
+    return {}
+  }
+  const known =
+    name === "orchestrator" ? ["card", "skills", "memory"] : ["card", "baseSkills", "memoryFromBrief"]
+  for (const key of Object.keys(v)) {
+    if (!known.includes(key)) warnings.push(`unknown option key "profiles.${name}.${key}" ignored (warning)`)
+  }
+  return v
+}
+
 function scanUnknownKeys(group: string, obj: Record<string, unknown>, problems: string[]): void {
   for (const key of Object.keys(obj)) {
     if (!GROUP_KEYS[group].includes(key)) {
@@ -912,6 +993,114 @@ export function resolveOptions(raw: unknown): ResolveResult {
     problems: pathsProblems,
   }
 
+  // --- profiles / monolith / cache groups (P1-1, warn-class) ---
+  // Invalid profile values degrade the monolith to the common card only (the problems
+  // trail the monolith); they never deny. An invalid position keeps A0 (append); an
+  // invalid TTL keeps the main-arm 5m.
+  const profilesProblems: string[] = []
+  const monolithProblems: string[] = []
+  const cacheProblems: string[] = []
+  const profilesRaw = o.profiles
+  const profilesOK = !("profiles" in o) || isPlainObject(profilesRaw)
+  if ("profiles" in o && !profilesOK) {
+    profilesProblems.push(
+      `options group "profiles" must be a plain object (got ${fmtGot(profilesRaw)}); monolith profiles using their defaults (profile warning)`,
+    )
+  }
+  const pr = profilesOK && isPlainObject(profilesRaw) ? profilesRaw : {}
+  if (profilesOK && "profiles" in o) scanUnknownKeys("profiles", pr, problems)
+  const orch = profileSection(pr, "orchestrator", problems, profilesProblems)
+  const sub = profileSection(pr, "subagent", problems, profilesProblems)
+  const profiles: ResolvedConfig["profiles"] = {
+    orchestrator: {
+      card: boolOption(
+        orch,
+        "profiles.orchestrator.card",
+        profilesProblems,
+        DEFAULTS.profiles.orchestrator.card,
+        "orchestrator profile disabled (common card only)",
+      ),
+      skills: boolOption(
+        orch,
+        "profiles.orchestrator.skills",
+        profilesProblems,
+        DEFAULTS.profiles.orchestrator.skills,
+        "orchestrator skills not included (common card only)",
+      ),
+      memory: boolOption(
+        orch,
+        "profiles.orchestrator.memory",
+        profilesProblems,
+        DEFAULTS.profiles.orchestrator.memory,
+        "orchestrator memory not included (common card only)",
+      ),
+    },
+    subagent: {
+      card: boolOption(
+        sub,
+        "profiles.subagent.card",
+        profilesProblems,
+        DEFAULTS.profiles.subagent.card,
+        "leaf profile disabled (P1-2)",
+      ),
+      baseSkills: stringArrayOption(
+        sub,
+        "profiles.subagent.baseSkills",
+        profilesProblems,
+        DEFAULTS.profiles.subagent.baseSkills,
+        "leaf base skills ignored (P1-2)",
+      ),
+      memoryFromBrief: boolOption(
+        sub,
+        "profiles.subagent.memoryFromBrief",
+        profilesProblems,
+        DEFAULTS.profiles.subagent.memoryFromBrief,
+        "leaf memory-from-brief disabled (P1-2)",
+      ),
+    },
+    problems: profilesProblems,
+  }
+  const monolithRaw = o.monolith
+  const monolithOK = !("monolith" in o) || isPlainObject(monolithRaw)
+  if ("monolith" in o && !monolithOK) {
+    monolithProblems.push(
+      `options group "monolith" must be a plain object (got ${fmtGot(monolithRaw)}); monolith position using its default "append" (monolith warning)`,
+    )
+  }
+  const mo = monolithOK && isPlainObject(monolithRaw) ? monolithRaw : {}
+  if (monolithOK && "monolith" in o) scanUnknownKeys("monolith", mo, problems)
+  const monolith: ResolvedConfig["monolith"] = {
+    position: enumOption<(typeof MONOLITH_POSITIONS)[number]>(
+      mo,
+      "monolith.position",
+      monolithProblems,
+      DEFAULTS.monolith.position,
+      MONOLITH_POSITIONS,
+      "monolith disabled (append mode, legacy primer)",
+    ),
+    problems: monolithProblems,
+  }
+  const cacheRaw = o.cache
+  const cacheOK = !("cache" in o) || isPlainObject(cacheRaw)
+  if ("cache" in o && !cacheOK) {
+    cacheProblems.push(
+      `options group "cache" must be a plain object (got ${fmtGot(cacheRaw)}); cache ttl using its default "5m" (cache warning)`,
+    )
+  }
+  const ca = cacheOK && isPlainObject(cacheRaw) ? cacheRaw : {}
+  if (cacheOK && "cache" in o) scanUnknownKeys("cache", ca, problems)
+  const cache: ResolvedConfig["cache"] = {
+    ttl: enumOption<(typeof CACHE_TTLS)[number]>(
+      ca,
+      "cache.ttl",
+      cacheProblems,
+      DEFAULTS.cache.ttl,
+      CACHE_TTLS,
+      'cache hint using the default "5m"',
+    ),
+    problems: cacheProblems,
+  }
+
   // --- caps group ---
   const identicalProblems: string[] = []
   const chainMaxProblems: string[] = []
@@ -1060,6 +1249,9 @@ export function resolveOptions(raw: unknown): ResolveResult {
     ...structure.problems,
     ...structure.stitchProblems,
     ...paths.problems,
+    ...profiles.problems,
+    ...monolith.problems,
+    ...cache.problems,
     ...caps.identicalProblems,
     ...caps.chainMaxProblems,
     ...caps.markerProblems,
@@ -1083,5 +1275,8 @@ export function resolveOptions(raw: unknown): ResolveResult {
     caps.chainMax = 1
   }
 
-  return { resolved: deepFreeze({ dispatch, skills, gates, structure, paths, caps, messages, primer }), problems }
+  return {
+    resolved: deepFreeze({ dispatch, skills, gates, structure, paths, caps, profiles, monolith, cache, messages, primer }),
+    problems,
+  }
 }

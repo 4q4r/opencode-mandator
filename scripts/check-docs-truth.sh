@@ -5,9 +5,10 @@
 # into — the scanned docs, installer, plugin package, src comments, or scripts:
 #
 #   T1 "v2.0.27" outside explicitly allowlisted, DATED historical mentions.
-#   T2 "7 groups" (covers "36 options in 7 groups") — the superseded option
-#      count. Current truth: 36 options in 8 groups; plan targets are labeled
-#      as targets (P1 51/11; P2 51/11 — P0's 36/8 is delivered).
+#   T2 "7 groups" / "36 options" / "8 groups" / "36 option values" — superseded
+#      option counts. Current truth: 44 options in 11 groups; the monolith keys
+#      sit at their A0 defaults; plan targets are labeled as targets
+#      (P1 51/11; P2 51/11 — P1-1 delivered 44/11).
 #   T3 "background: true" as a dispatch policy claim — the background option
 #      is retired; subagents run in the background by platform default and the
 #      completion evidence is the terminal notification / exit result.
@@ -130,6 +131,9 @@ is_allowed() {
 PATTERNS=(
   'T1-v2.0.27|v2\.0\.27'
   'T2-7-groups|7 groups'
+  'T2-8-groups|8 groups'
+  'T2-36-options|36 options'
+  'T2-36-option-values|36 option values'
   'T3-background-true|background:[[:space:]]*true'
   'T5a-reload-no-code|does not re-load plugin code'
   'T5b-reload-no-module|does not replace the ES module'

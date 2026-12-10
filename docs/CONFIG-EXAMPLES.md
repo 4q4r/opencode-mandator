@@ -82,6 +82,12 @@ with the COMPLIANCE WARNING trailer, and the 13-bullet PRIMER injection.
           "memoryIndex": "~/.config/opencode/MEMORY.md",
           "memoryTree": "~/.config/opencode/memory"
         },
+        "profiles": {
+          "orchestrator": { "card": false, "skills": false, "memory": false },
+          "subagent": { "card": false, "baseSkills": [], "memoryFromBrief": true }
+        },
+        "monolith": { "position": "append" },
+        "cache": { "ttl": "5m" },
         "messages": { "…13 deny/description templates incl. the COMPLIANCE WARNING trailer — verbatim in the fixture…" : "…" },
         "primer": { "mode": "default", "text": "…the 13-bullet PRIMER v2 — verbatim in the fixture…" }
       }
@@ -99,7 +105,9 @@ Notes:
 - `primer.mode: "default"` + a configured `primer.text` is effective post-flip: the
   default mode injects the configured text (there is no shipped primer anymore).
 - Every unspecified key would stay at its built-in default — which is OFF; that is
-  why the canonical setup spells out all 36 values.
+  why the canonical setup spells out all 44 values. The `monolith` / `cache` /
+  `profiles` values shown are the A0 defaults: `append` keeps the legacy primer path,
+  so the canonical setup's live behavior is unchanged until the monolith is enabled.
 - `gates.argumentRules` locks exact tool arguments with strict equality (no coercion,
   no substring) before any session gate; the canonical CloakBrowser rule requires
   `humanize: true` and `human_preset: "careful"`. Invalid rules fail closed (the named
@@ -170,3 +178,117 @@ Note on `{file:}` substitution: a large `primer.text` could in principle ride on
 OpenCode's native `{file:~/.config/opencode/primer.txt}` variable — labeled
 `[UNKNOWN]` until probed on v2.3.2 (no worked example claimed; see
 [`RULES.md` §6.2](RULES.md) row 36).
+
+## 4. Monolith positions: A0 / A1 / A2
+
+The monolith is a single frozen `event.system` text part built from
+`gate-card/*-v2.txt` once at setup. Options are resolved and validated by
+`src/config.ts`; the assembly contract is [`RULES.md` §6.5](RULES.md).
+
+### A0 — `append` (default): byte-identical legacy primer path
+
+**What changes:** nothing. `monolith.position` defaults to `"append"`, so the
+context hook pushes `primer.text` only — no common card, no `gate-card/` read, no
+`cache` field. `cache.ttl` is parsed but unused. This is the state of the canonical
+fixture; no options are needed.
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc — the A0 default (canonical fixture)
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "~/.local/share/opencode-mandator/plugin-package",
+      "options": {
+        // … the canonical setup (fixture); the monolith keys stay at their defaults:
+        "monolith": { "position": "append" },
+        "cache": { "ttl": "5m" }
+      }
+    }
+  ]
+}
+```
+
+Resulting `event.system`: `[primer.text]` — plus the config-problems part when any
+option problem exists. Config problems never carry a `cache` field.
+
+### A1 — `prepend` with the common card only (orchestrator off)
+
+**What changes:** `monolith.position: "prepend"`. The hook unshifts exactly one text
+part at index 0 — the frozen common card — with an ephemeral cache hint. `primer.text`
+is **not** injected in this mode. With every `profiles.orchestrator.*` toggle off
+(the defaults), no skill or memory file is read and the brief template is absent.
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "~/.local/share/opencode-mandator/plugin-package",
+      "options": {
+        // … the canonical setup (fixture) with this monolith override:
+        "monolith": { "position": "prepend" },
+        "cache": { "ttl": "5m" }
+      }
+    }
+  ]
+}
+```
+
+Resulting first part:
+
+```jsonc
+{
+  "type": "text",
+  "text": "<gate-card/common-card-v2.txt>",
+  "cache": { "type": "ephemeral", "ttl": "5m" }
+}
+```
+
+A1 is byte-identical to the common-card artifact (one trailing LF).
+
+### A2 — `prepend` with the orchestrator profile
+
+**What changes:** `prepend` plus `profiles.orchestrator.card`, `.skills`, and
+`.memory` on. The single assembled part contains, in order: common card →
+orchestrator profile block → bodies of `skills.mandatory` + `skills.orchestrator`
+from `~/.config/opencode/skills/<id>/SKILL.md` → `paths.memoryIndex`,
+`…/topics/workflow.md`, `…/topics/workflow-git-pr.md` → the dispatch-brief template.
+Any invalid profile value, missing skill body, or empty/unreadable memory path
+degrades to the common card only plus one trailing config problem naming the profile.
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc — A2 (prepend + full orchestrator profile)
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "~/.local/share/opencode-mandator/plugin-package",
+      "options": {
+        // … the canonical setup (fixture) with these overrides:
+        "skills": {
+          "mandatory": ["brainstorming", "grilling", "build-with-exa", "context7-mcp"],
+          "orchestrator": ["subagent-driven-development", "dispatching-parallel-agents", "prompt-engineering-patterns"]
+        },
+        "paths": {
+          "memoryIndex": "~/.config/opencode/MEMORY.md",
+          "memoryTree": "~/.config/opencode/memory"
+        },
+        "profiles": {
+          "orchestrator": { "card": true, "skills": true, "memory": true },
+          "subagent": { "card": false, "baseSkills": [], "memoryFromBrief": true }
+        },
+        "monolith": { "position": "prepend" },
+        "cache": { "ttl": "5m" }
+      }
+    }
+  ]
+}
+```
+
+The rollout copy of this block (with `"ttl": "5m"`) is tracked in
+`/home/whoami/.opencode/plan/opencode-mandator-20261209/PR-7-live-delta.md`;
+`opencode service restart` (or the module re-import) is the owner's apply step. The
+`profiles.subagent.*` values are validated but inert until P1-2 — the leaf block is
+never injected in this release.

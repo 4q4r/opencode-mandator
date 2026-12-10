@@ -1,0 +1,10 @@
+[runtime] monolith v2 — common card; byte changes start a new cache generation.
+1. [enforced] Dispatch gate: agent "general" is FORBIDDEN; a fresh brief carries the five exact English line-start headers at column 1, colon included — Role: / Task: / Context: / Constraints: / Output format: — and the memory-mandate line (the global read mandate for an orchestrator-authored brief, or a leaf Memory line naming the supplied facts/paths; the gate checks the line's presence, not its semantics), else the call is denied.
+2. [enforced] Memory overwrite: writing over an existing file under the memory index/tree is denied (a failed stat allows).
+3. [runtime] Subagent is background-only; never pass `background`. Platform depth limit applies.
+4. [enforced] Capability skills on use: tools under a configured MCP prefix require their bound skill (context7 → context7-mcp; the configured adb prefix → adb-mcp); without it the call is denied.
+5. [advisory] Skills and reports: use Exa for external facts; load the stack's domain skill when the brief names one. Reports list skills used and cite evidence; the plugin checks neither.
+6. [advisory] Memory hygiene: when memory is in scope, supersede an entry instead of duplicating it; never overwrite a whole file.
+7. [owner] Visuals: interpret all visual input only through the Z.AI Vision MCP; CloakBrowser calls pass humanize=true and human_preset="careful".
+8. [owner] Repo: branch → PR → squash-merge; never push main; no stash without an explicit yes; no deploy/publish/release without the owner's word; kill by exact PID; no estimates unless asked.
+9. [owner] Language: think and work in English; owner-facing chat in Russian; code/reports/docs in English.

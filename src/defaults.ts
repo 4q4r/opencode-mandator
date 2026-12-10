@@ -138,6 +138,27 @@ export const DEFAULTS = deepFreeze({
     memoryIndex: "", // empty = overwrite guard off
     memoryTree: "",
   },
+  // P1-1 (PR-7): monolith assembly + profiles. Every default preserves A0 (append
+  // mode = the legacy primer only); with `append` the profiles are resolved but not
+  // assembled, and the leaf profile is staged for P1-2 (never injected in PR-7).
+  profiles: {
+    orchestrator: {
+      card: false, // include gate-card/orchestrator-profile-v2.txt
+      skills: false, // include skills.mandatory + skills.orchestrator bodies
+      memory: false, // include paths.memoryIndex + the two workflow memory files
+    },
+    subagent: {
+      card: false, // resolved/validated only until P1-2
+      baseSkills: [], // [] = no extra leaf skill bodies (P1-2)
+      memoryFromBrief: true, // P1-2 contract; inert until leaf assembly exists
+    },
+  },
+  monolith: {
+    position: "append", // "append" = legacy primer only; "prepend" = common-card monolith
+  },
+  cache: {
+    ttl: "5m", // ephemeral cache-hint TTL for the prepended monolith part
+  },
   messages: {
     // Every template empty: a firing guard without a template still DENIES — the deny
     // text falls back to the plugin's hardcoded CONFIG-ERROR-style generic line. The

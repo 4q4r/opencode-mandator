@@ -308,8 +308,8 @@ VALID and make the plugin completely INERT — no gates, no denies, no primer in
 no description hint, no config problems. Enforcement exists ONLY via explicit
 configuration. The canonical owner setup (the pre-flip defaults plus the post-flip
 deltas — currently `patch` added to the gated tool set and the dead background option
-retired: all 36 option values including the message templates, the COMPLIANCE_WARNING
-trailer, and the PRIMER text) lives in
+retired: all 44 option values including the message templates, the COMPLIANCE_WARNING
+trailer, the PRIMER text, and the A0 monolith defaults) lives in
 [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
 
@@ -380,18 +380,20 @@ back to the hardcoded generic line (§3).
   `scripts/probe-options.sh` for the end-to-end options probe (activation-class
   evidence). Live install untouched.
 
-### 6.2 Option table (36 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (44 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
 behavior tables describe. Any of them can be overridden per install.
 
-Count truth: the CURRENT authoritative count is **36 options in 8 groups** — owned by
-the fixture and asserted by `tests/setup-parity.test.ts` (8 groups / 36 option values).
-The table's ordinals run 1–36 with two known holes (rows 3 and 24) plus the `11b` /
-`32b` rows added with the option (P0-8); count the rows, not the ordinals. Plan
-**targets** (explicitly not current state): P1 **51 in 11**; P2 **51 in 11**. The
-historical 36-options-in-7-groups figure is superseded.
+Count truth: the CURRENT authoritative count is **44 options in 11 groups** — owned by
+the fixture and asserted by `tests/setup-parity.test.ts` (11 groups / 44 option values,
+counting the six `profiles.*` leaves through their two sections). P1-1 (PR-7) added the
+eight `profiles` / `monolith` / `cache` options in this table. The table's ordinals run
+1–44 with the historical holes (rows 3 and 24) plus the `11b` / `32b` rows added with
+the option (P0-8); count the rows, not the ordinals. Plan **targets** (explicitly not
+current state): P1 **51 in 11**; P2 **51 in 11**. The historical
+36-options-in-7-groups and 36-options-in-8-groups figures are superseded.
 
 | :-- | Option | Type | Canonical value (fixture) | Effect when overridden |
 | :-- | :-- | :-- | :-- | :-- |
@@ -431,6 +433,14 @@ historical 36-options-in-7-groups figure is superseded.
 | 34 | `messages.descriptionHint` | `string` (template, no `{var}`) | the policy hint verbatim | The one-line hint appended to the first dispatch tool's description at selection time |
 | 35 | `primer.mode` | `"default" \| "replace" \| "append"` | `"default"` | `default` → the configured `primer.text` when present, else nothing (the opt-in flip: there is no shipped primer to pin — a bare `primer.text` IS effective); `replace` → `primer.text` verbatim (explicit form, identical outcome); `append` → built-in default + `"\n\n"` + `primer.text` (the built-in default is `""`, so append resolves to just the text) |
 | 36 | `primer.text` | `string` | the PRIMER v2 text (canonical setup) | The injected primer content; `""` (the built-in default) = nothing injected. Candidate vehicle for big text: OpenCode's native `{file:~/.config/opencode/primer.txt}` variable substitution — `[UNKNOWN]`: not probed on v2.3.2, no worked example claimed until it is |
+| 37 | `profiles.orchestrator.card` | `boolean` | `false` | Adds the orchestrator profile block after the common card in `prepend` mode. A structural/type/value problem in `profiles.*` degrades the monolith to the common card only plus a trailing config problem (warn-class, never a deny); an unknown nested key only warns (ignored, known siblings stay effective) and never degrades |
+| 38 | `profiles.orchestrator.skills` | `boolean` | `false` | Adds the bodies of `skills.mandatory` + `skills.orchestrator` from `~/.config/opencode/skills/<id>/SKILL.md`; a missing/unreadable body or unknown skill id ⇒ common card only + trailing problem |
+| 39 | `profiles.orchestrator.memory` | `boolean` | `false` | Adds `paths.memoryIndex`, then `paths.memoryTree + "/topics/workflow.md"` and `workflow-git-pr.md`; an empty configured path or unreadable file ⇒ common card only + trailing problem |
+| 40 | `profiles.subagent.card` | `boolean` | `false` | Resolved and validated; the leaf block is NOT assembled or injected until P1-2 |
+| 41 | `profiles.subagent.baseSkills` | `string[]` | `[]` | Resolved and validated; inert until P1-2 |
+| 42 | `profiles.subagent.memoryFromBrief` | `boolean` | `true` | Resolved and validated; inert until P1-2 |
+| 43 | `monolith.position` | `"append" \| "prepend"` | `"append"` | `append` = legacy `primer.text` push only, no common card, no cache field (A0, byte-identical to pre-PR-7). `prepend` = exactly one assembled text part unshifted at `event.system[0]` (A1/A2), `primer.text` suppressed, `cache:{type:"ephemeral",ttl:CFG.cache.ttl}`. Invalid ⇒ `"append"` + problem |
+| 44 | `cache.ttl` | `"5m" \| "1h"` | `"5m"` | The ephemeral cache TTL on the prepended monolith part only; config-problem parts never carry a cache field. Invalid ⇒ `"5m"` + problem |
 
 ### 6.3 Validation and failure semantics (owner rulings 2026-11-07 — hybrid)
 
@@ -485,6 +495,15 @@ historical 36-options-in-7-groups figure is superseded.
   (all defaults). Unknown keys inside them are warn + ignore like everywhere else.
   Presentation problems surface only through the problems system part — they never
   produce CONFIG-ERROR denies and never mark a guard broken.
+- **Monolith groups fail SOFT (P1-1)**: invalid `monolith.position` falls back to
+  `"append"`, invalid `cache.ttl` to `"5m"`, each with a problem. Structural/type/value
+  problems in a profile (a non-object section, wrong value type, invalid enum, non-string
+  `baseSkills` entry, invalid `memoryFromBrief`) degrade the assembled monolith to the
+  **common card only** and append one trailing config problem naming the profile option;
+  they never deny. Unknown keys nested under `profiles.orchestrator.*` or
+  `profiles.subagent.*` are the same class as top-level unknown keys: warn + ignore,
+  known sibling keys stay effective, and the profile is NOT degraded. `append` mode reads
+  no artifact at all, so a broken `gate-card/` cannot affect A0.
 - **`{var}` substitution rule (Phase 3)**: each message template accepts exactly the
   placeholders its deny builder substitutes (row 22: none; 23: `{agent}`; 26:
   `{missing}`; 27: `{target}` `{missing}` `{blocks}`; 30: `{n}`; 31: `{n}` `{cap}`;
@@ -503,9 +522,11 @@ historical 36-options-in-7-groups figure is superseded.
   mode, falls back to `""` (nothing injected) + problem.
 - **Problem surfacing**: every problem (error or warning, enforcement-group pools
   included) is pushed as an additional system text part
-  `dispatch-policy config problems: <problems joined by "; ">` AFTER the primer
-  position in `session.context`. With zero problems (and a non-empty primer text)
-  nothing extra is pushed; with no options NOTHING is pushed at all.
+  `dispatch-policy config problems: <problems joined by "; ">` AFTER the monolith in
+  `prepend` mode (or after the primer in `append` mode). The problems part never carries
+  a `cache` field and is never merged into the cached monolith text. With zero problems
+  (and a non-empty primer text in `append` mode) nothing extra is pushed; with no
+  options NOTHING is pushed at all.
 
 ### 6.4 Minimal config example
 
@@ -540,5 +561,49 @@ historical 36-options-in-7-groups figure is superseded.
 
 Omitting `options` entirely (or every option empty) leaves the plugin INERT —
 enforcement exists only via explicit configuration. Complete worked examples — the
-canonical mandator setup, a minimal-override setup, and a primer-append setup — live in
-[`docs/CONFIG-EXAMPLES.md`](CONFIG-EXAMPLES.md).
+canonical mandator setup, a minimal-override setup, a primer-append setup, and the
+A0/A1/A2 monolith positions — live in [`docs/CONFIG-EXAMPLES.md`](CONFIG-EXAMPLES.md).
+
+### 6.5 Monolith v2 (P1-1): positions, profiles, cache hint
+
+The **monolith** is the single frozen system-text block assembled from
+`gate-card/*-v2.txt`. It is snapshotted **once at setup** (never read per request),
+so two consecutive context requests receive byte-identical parts. The artifact
+version and concatenation hash live in `src/version.ts`: `PLUGIN_VERSION` derives
+from `package.json`, `MONOLITH_VERSION = "2"` names the artifact files, and
+`MONOLITH_SHA256` pins the four-file concatenation (common → orchestrator → leaf →
+template). The hash is a test/maintenance contract only — it is never injected into
+the text and a runtime mismatch never rejects a request.
+
+| Assembly | `monolith.position` | `event.system` parts (in order) | Cache field |
+| :-- | :-- | :-- | :-- |
+| **A0** | `"append"` (default) | `[primer.text]` then the config-problems part when any problem exists | none |
+| **A1** | `"prepend"` with `profiles.orchestrator.*` all `false` | `[common card]` then config problems | `{type:"ephemeral", ttl:"5m"}` (or `"1h"`) on the card part only |
+| **A2** | `"prepend"` with orchestrator toggles on | `[common card → orchestrator block → skill bodies → memory files → brief template]` then config problems | same |
+
+Assembly rules:
+
+- `prepend` unshifts **exactly one** text part at index 0 and never injects
+  `primer.text`; `append` never reads a `gate-card/` artifact and never adds a
+  `cache` field, so it stays byte-identical to the pre-PR-7 path.
+- Block order inside A2: common card → `profiles.orchestrator.card` → skill bodies
+  (`skills.mandatory` + `skills.orchestrator`, each
+  `~/.config/opencode/skills/<id>/SKILL.md`) → memory files (`paths.memoryIndex`,
+  `…/topics/workflow.md`, `…/topics/workflow-git-pr.md`) → the dispatch-brief
+  template. The template is included whenever **any** orchestrator toggle is on.
+- Sections are normalized deterministically: trailing newlines stripped per part,
+  parts joined with one blank line, exactly one trailing LF.
+- A missing/unreadable skill body or memory file, an empty configured path, or any
+  structural/type/value profile problem degrades the assembly to the **common card only**
+  and appends one trailing config problem naming the profile; an unknown nested profile
+  key only warns and does not degrade. Content is never invented and never silently
+  skipped.
+- The `cache` hint is the OpenCode system-part field
+  `{type:"ephemeral", ttl}`; `cache.ttl` accepts `"5m"` (default) or `"1h"`.
+  Config-problem parts are unsynced (no `cache`) and always come after the monolith.
+- **Leaf staged for P1-2**: `profiles.subagent.*` resolve and validate, but the leaf
+  block (`gate-card/leaf-profile-v2.txt`) is not assembled or injected — no
+  `event.system` part of this release may contain leaf bytes.
+- No dynamic token (date, session/parent id, model/provider id, cwd/project/git,
+  request id, quota, task text, config problems) is ever placed inside the cached
+  monolith text; the artifacts are a closed vocabulary verified by tests.

@@ -1,0 +1,4 @@
+[runtime] orchestrator profile — controller, process skills, and memory mechanics.
+1. [owner] Controller: one fresh session per new task; never continue a child; never implement; send every edit/build/gate/push to a specialized subagent with a disjoint scope; verify reports against git status and real output.
+2. [advisory] Process skills (brainstorming, grilling, build-with-exa, context7-mcp) and the configured orchestrator skills are included in this monolith.
+3. [advisory] Consult global memory (index + relevant topic/project files) before decisions; the brief names the leaf's domain skill and may carry an optional Memory block (paths under the memory tree or inline excerpts); without it the leaf receives no memory.
