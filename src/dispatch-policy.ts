@@ -319,11 +319,12 @@ export const _testReaddir = {
 
 // P1-2 leaf identification (controller ruling R-PR8-1). PRIMARY: resolve the calling
 // session's own metadata (session.get → non-empty parentID); a session with a parent is a
-// leaf. FALLBACK: record child session ids from completed subagent results. A session
-// whose metadata is unavailable and that was never recorded is NEVER treated as a leaf —
-// an unidentified orchestrator must not be false-denied. Lifetimes match the compliance
-// Maps (cleared on restart/hot-reload). PR-9 (probe-profile.sh) owns the live proof;
-// PR-8 claims unit-level behavior only.
+// leaf. FALLBACK: record child session ids from completed subagent results, consulted
+// ONLY when the metadata lookup is unavailable. Authoritative metadata always wins over
+// the fallback, so an id-shaped token from free text can never permanently false-deny an
+// orchestrator (PR-8 review F1). Lifetimes match the compliance Maps (cleared on
+// restart/hot-reload). PR-9 (probe-profile.sh) owns the live proof; PR-8 claims
+// unit-level behavior only.
 const recordedLeafIDs = new Set<string>()
 const leafCache = new Map<string, boolean>()
 
@@ -331,41 +332,69 @@ type SessionLookup = {
   get?: (input: { sessionID: string }) => Promise<{ parentID?: string }>
 }
 
+function hasParent(info: { parentID?: string } | undefined): boolean {
+  return typeof info?.parentID === "string" && info.parentID !== ""
+}
+
 async function isLeafSession(sessionID: string | undefined, domain: SessionLookup | undefined): Promise<boolean> {
   if (!sessionID) return false
-  if (recordedLeafIDs.has(sessionID)) return true
+  // Only a successful metadata lookup populates this cache, so a cached entry is
+  // authoritative and may short-circuit the lookup.
   const cached = leafCache.get(sessionID)
   if (cached !== undefined) return cached
-  let leaf = false
   if (domain && typeof domain.get === "function") {
     try {
       const info = await domain.get({ sessionID })
-      leaf = typeof info?.parentID === "string" && info.parentID !== ""
+      const leaf = hasParent(info)
+      leafCache.set(sessionID, leaf)
+      return leaf
     } catch {
-      leaf = false // metadata unavailable ⇒ cannot positively identify a leaf ⇒ allow
+      // metadata unavailable ⇒ fall through to the recorded fallback
     }
   }
-  leafCache.set(sessionID, leaf)
-  return leaf
+  return recordedLeafIDs.has(sessionID)
+}
+
+// Record a completed dispatch result's child id. When authoritative metadata is
+// available it decides: a session without a parentID is an orchestrator and is never
+// recorded. With metadata unavailable the fallback record keeps the brief's guarantee.
+async function recordLeafCandidate(sessionID: string, domain: SessionLookup | undefined): Promise<void> {
+  if (domain && typeof domain.get === "function") {
+    try {
+      const info = await domain.get({ sessionID })
+      const leaf = hasParent(info)
+      leafCache.set(sessionID, leaf)
+      if (!leaf) return
+    } catch {
+      // metadata unavailable ⇒ keep the fallback record
+    }
+  }
+  recordedLeafIDs.add(sessionID)
 }
 
 // The executor's session ids are `ses_...`; tests and older records may use `sess-...`.
-// Only id-shaped strings are accepted, so a prose/unknown result can never poison the set.
+// Only id-shaped strings are accepted for explicit fields.
 function asSessionID(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined
   const v = value.trim()
   return /^(ses_[A-Za-z0-9]+|sess-[A-Za-z0-9-]+)$/.test(v) ? v : undefined
 }
 
-function sessionIDFromText(value: unknown): string | undefined {
+// F1: free text is trusted only through the executor's own background notification
+// ("The subagent is working in the background (sessionID: ses_...)"). An arbitrary
+// id-shaped token in a subagent's final answer must never mint a leaf.
+const BACKGROUND_NOTIFICATION_RE =
+  /The subagent is working in the background \(sessionID:\s*(ses_[A-Za-z0-9]+|sess-[A-Za-z0-9-]+)\)/i
+
+function sessionIDFromNotificationText(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined
-  const hit = value.match(/\b(ses_[A-Za-z0-9]+|sess-[A-Za-z0-9-]+)\b/)
-  return hit ? hit[0] : undefined
+  const hit = value.match(BACKGROUND_NOTIFICATION_RE)
+  return hit ? hit[1] : undefined
 }
 
 // Fallback identification: a completed subagent result carries the child session id in
-// its metadata, structured output, or the terminal text
-// ("The subagent is working in the background (sessionID: ses_...)").
+// its metadata, structured output, or the terminal background notification. Free-form
+// text outside that notification is ignored (F1).
 function childSessionIDFromResult(result: unknown): string | undefined {
   if (!result || typeof result !== "object") return undefined
   const r = result as { metadata?: Record<string, unknown>; output?: unknown; content?: unknown }
@@ -389,12 +418,12 @@ function childSessionIDFromResult(result: unknown): string | undefined {
         part && typeof part === "object" && (part as { type?: string }).type === "text"
           ? (part as { text?: unknown }).text
           : part
-      const id = sessionIDFromText(text)
+      const id = sessionIDFromNotificationText(text)
       if (id) return id
     }
     return undefined
   }
-  return sessionIDFromText(r.content)
+  return sessionIDFromNotificationText(r.content)
 }
 
 // P1-2: optional Memory block parsing (profiles.subagent.memoryFromBrief). Path entries
@@ -1160,16 +1189,19 @@ export default Plugin.define({
     // loaded; a completed `read` of a tracked memory file marks it as read.
     // execute.after exposes status, so failed invocations never count. Neither
     // tool is gated, so recording cannot be blocked by the gate.
-    await ctx.tool.hook("execute.after", (event) => {
+    await ctx.tool.hook("execute.after", async (event) => {
       if (enforcementDisabled()) return
       if (event.status !== "completed") return
       const input = (event.input ?? {}) as Record<string, unknown>
       // P1-2 fallback identification: a completed subagent result carries the child
       // session id; remember it so the child's own dispatches are denied. A continuation
-      // result names the same existing child — recording it never creates a new leaf.
+      // names the existing child directly (input.sessionID) — the response is never
+      // scanned for it. recordLeafCandidate() lets authoritative metadata veto a foreign
+      // id, so free text cannot permanently false-deny an orchestrator (F1).
       if (event.tool === "subagent") {
-        const child = childSessionIDFromResult((event as { result?: unknown }).result)
-        if (child) recordedLeafIDs.add(child)
+        const child =
+          asSessionID(input.sessionID) ?? childSessionIDFromResult((event as { result?: unknown }).result)
+        if (child) await recordLeafCandidate(child, ctx.session)
         return
       }
       if (event.tool === "skill") {

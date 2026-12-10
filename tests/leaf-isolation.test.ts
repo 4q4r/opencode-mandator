@@ -41,6 +41,9 @@ type Hook = (event: any) => any
 function makeHarness(options: Record<string, unknown>, leafIDs: string[] = []) {
   const hooks: Record<string, Hook> = {}
   const leaves = new Set(leafIDs)
+  // Models a failed metadata lookup: the recorded-ID fallback applies only when
+  // authoritative session.get is unavailable.
+  const unavailable = new Set<string>()
   const ctx: any = {
     options,
     tool: {
@@ -56,11 +59,12 @@ function makeHarness(options: Record<string, unknown>, leafIDs: string[] = []) {
       // PR-8 primary path: a session with a parent is a leaf. Unknown sessions are
       // parents (never false-deny an orchestrator).
       get: async (input: { sessionID: string }) => {
+        if (unavailable.has(input.sessionID)) throw new Error("session metadata unavailable")
         return leaves.has(input.sessionID) ? { id: input.sessionID, parentID: "ses-parent" } : { id: input.sessionID }
       },
     },
   }
-  return { ctx, hooks, leaves }
+  return { ctx, hooks, leaves, unavailable }
 }
 
 async function setup(options: Record<string, unknown>, leafIDs: string[] = []) {
@@ -161,17 +165,18 @@ describe("leaf deny — primary session.get path", () => {
 })
 
 describe("leaf deny — execute.after child-ID fallback", () => {
-  test("a completed fresh dispatch records the child; a second dispatch from that child is denied", async () => {
-    const { hooks } = await setup(SETUP)
+  test("a completed fresh dispatch records the child when metadata is unavailable; its dispatch is denied", async () => {
+    const h = await setup(SETUP)
     const parent = "sess-fallback-parent"
-    await hooks["tool.execute.after"]({
+    h.unavailable.add("sess-fallback-child") // metadata lookup fails ⇒ fallback applies
+    await h.hooks["tool.execute.after"]({
       tool: "subagent",
       sessionID: parent,
       status: "completed",
       input: { agent: "senior-developer", prompt: GOOD_PROMPT },
       result: { metadata: { sessionID: "sess-fallback-child" } },
     })
-    const msg = await deny(hooks["tool.execute.before"], DISPATCH("sess-fallback-child"))
+    const msg = await deny(h.hooks["tool.execute.before"], DISPATCH("sess-fallback-child"))
     expect(msg).toContain("a leaf must not dispatch")
   })
 
@@ -182,6 +187,64 @@ describe("leaf deny — execute.after child-ID fallback", () => {
       DISPATCH("sess-leaf-cont", GOOD_PROMPT, { sessionID: "ses-existing-child" }),
     )
     expect(msg).toContain("a leaf must not dispatch")
+  })
+})
+
+// F1 (PR-8 review, fix round 1): free text from a completed result must never mint a
+// leaf. A foreground subagent's final answer is content text; if it quotes a foreign
+// session id (the controller, a log, a transcript), recording it would permanently
+// false-deny that session.
+describe("F1 — free-text ids must not mint leaves", () => {
+  test("an id-shaped token in a subagent's final answer never false-denies that session", async () => {
+    const { hooks } = await setup(SETUP)
+    const foreign = "sess-f1-foreign-orchestrator"
+    await hooks["tool.execute.after"]({
+      tool: "subagent",
+      sessionID: "sess-f1-parent",
+      status: "completed",
+      input: { agent: "senior-developer", prompt: GOOD_PROMPT },
+      result: { content: [{ type: "text", text: `The controller session ${foreign} supplied this brief.` }] },
+    })
+    // Satisfy the ordinary compliance gate: the assertion is that the session is not
+    // denied AS A LEAF, not that dispatches bypass the skill/memory mandate.
+    await comply(hooks, foreign)
+    const msg = await deny(hooks["tool.execute.before"], DISPATCH(foreign))
+    expect(msg).toBeNull()
+  })
+
+  test("the background notification still records the child (fallback preserved)", async () => {
+    const h = await setup(SETUP)
+    h.unavailable.add("sess-f1-notify-child") // metadata unavailable ⇒ fallback decides
+    await h.hooks["tool.execute.after"]({
+      tool: "subagent",
+      sessionID: "sess-f1-notify-parent",
+      status: "completed",
+      input: { agent: "senior-developer", prompt: GOOD_PROMPT },
+      result: {
+        content: [
+          { type: "text", text: "The subagent is working in the background (sessionID: sess-f1-notify-child)." },
+        ],
+      },
+    })
+    const msg = await deny(h.hooks["tool.execute.before"], DISPATCH("sess-f1-notify-child"))
+    expect(msg).toContain("a leaf must not dispatch")
+  })
+
+  test("authoritative session.get overrides a recorded id once metadata is available", async () => {
+    const h = await setup(SETUP)
+    const transient = "sess-f1-transient"
+    h.unavailable.add(transient) // metadata down at completion time ⇒ the fallback records it
+    await h.hooks["tool.execute.after"]({
+      tool: "subagent",
+      sessionID: "sess-f1-transient-parent",
+      status: "completed",
+      input: { agent: "senior-developer", prompt: GOOD_PROMPT },
+      result: { metadata: { sessionID: transient } },
+    })
+    h.unavailable.delete(transient) // metadata recovers and reports no parentID (an orchestrator)
+    await comply(h.hooks, transient)
+    const msg = await deny(h.hooks["tool.execute.before"], DISPATCH(transient))
+    expect(msg).toBeNull()
   })
 })
 
