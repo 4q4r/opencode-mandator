@@ -5,10 +5,12 @@
 #   1. Anthropic-shaped wire: with cache.ttl="5m" and cache.ttl="1h", the injected
 #      monolith system part carries exactly {type:"ephemeral", ttl:"5m"|"1h"} at
 #      index 0, on EVERY agent-loop request. The full wire part shape is recorded.
-#   2. OpenAI-compatible wire: prompt_cache_key is recorded per session
-#      (present/absent, exact value class, stability across requests). Two separate
-#      sessions are compared: a per-session value must differ, the same-session value
-#      must be stable.
+#   2. OpenAI-compatible wire: prompt_cache_key is asserted per session against the
+#      recorded capability state. The fixture enables v2-native prompt caching
+#      (compatibility.supportsPromptCacheKey + capabilities.cache.affinity), so
+#      absence is a FAIL; a disabled or undetermined capability is [UNKNOWN], never
+#      a PASS. The value must be stable within a session and differ across two
+#      separate sessions.
 #   3. usage fields observed from the Anthropic mock responses are recorded as
 #      wire-shape evidence ONLY. A loopback mock cannot prove provider-side cache
 #      hits or billed cost; no such claim is made. The OpenAI-compatible mock does
@@ -57,7 +59,8 @@ if [[ "$DRY_RUN" == "1" ]]; then
   echo "  provider: anthropic-compatible (ttl cases) and openai-compatible (cache-key cases),"
   echo "            both -> loopback probe-mock-scripted.ts (scenario=inject => 2 agent requests)"
   echo "  cases: ttl-5m, ttl-1h (cache_control equality on system[0] of every agent request)"
-  echo "         openai-a, openai-b (prompt_cache_key presence, in-session stability, per-session value)"
+  echo "         openai-a, openai-b (prompt_cache_key asserted against the recorded capability:"
+  echo "         enabled fixture => absence fails; in-session stability; per-session value)"
   echo "  assertions: one monolith part at index 0; exact {type:ephemeral,ttl:<configured>}; hint"
   echo "         stable across requests; prompt_cache_key stable within a session and different"
   echo "         across two sessions; Anthropic mock usage fields recorded (wire shape only)"
@@ -175,9 +178,24 @@ PY
 parse_case() {
   local label="$1" protocol="$2" expected_ttl="$3"
   python3 - "$FIXTURE/case-$label/bodies.log" "$FIXTURE/case-$label/mock.log" \
-    "$protocol" "$expected_ttl" "$label" > "$FIXTURE/case-$label/assertions.txt" <<'PY'
+    "$protocol" "$expected_ttl" "$label" "$FIXTURE/case-$label/home/.config/opencode/opencode.json" \
+    > "$FIXTURE/case-$label/assertions.txt" <<'PY'
 import json, re, sys
-bodies_path, mock_path, protocol, expected_ttl, label = sys.argv[1:6]
+bodies_path, mock_path, protocol, expected_ttl, label, config_path = sys.argv[1:7]
+
+capability = None
+capability_state = "config unreadable"
+try:
+    cfg = json.load(open(config_path, encoding="utf-8"))
+    provider = cfg["providers"]["probe-mock"]
+    model_caps = ((provider.get("models") or {}).get("probe-model") or {}).get("capabilities") or {}
+    key_cap = (provider.get("compatibility") or {}).get("supportsPromptCacheKey") is True
+    affinity_cap = ((model_caps.get("cache") or {}).get("affinity")) is True
+    capability = key_cap and affinity_cap
+    capability_state = f"supportsPromptCacheKey={key_cap}, capabilities.cache.affinity={affinity_cap}"
+except Exception as exc:
+    capability = None
+    capability_state = f"config unreadable: {exc}"
 MARK = "[runtime] monolith v2 — common card"
 expected = {"type": "ephemeral", "ttl": expected_ttl}
 
@@ -192,6 +210,7 @@ for line in open(bodies_path, encoding="utf-8", errors="replace"):
         pass
 agent = [b for b in bodies if b.get("tools")]
 print(f"INFO: {label}: captured bodies={len(bodies)} agent_loop={len(agent)}")
+print(f"INFO: {label}: prompt-cache capability ({capability_state})")
 if len(agent) < 2:
     print(f"FAIL: {label}: expected >=2 agent-loop requests, captured {len(agent)}")
 
@@ -238,7 +257,12 @@ else:
             print(f"FAIL: {label}: prompt_cache_key {json.dumps(present[0])} is not a session id")
         print(f"KEY: {present[0]}")
     elif not present:
-        print(f"PASS: {label}: prompt_cache_key ABSENT on all {len(keys)} agent requests (recorded behavior)")
+        if capability is True:
+            print(f"FAIL: {label}: prompt_cache_key ABSENT on all {len(keys)} agent requests while the fixture enables {capability_state}")
+        elif capability is False:
+            print(f"[UNKNOWN]: {label}: prompt_cache_key absence NOT scored — capability disabled in this fixture ({capability_state})")
+        else:
+            print(f"[UNKNOWN]: {label}: prompt_cache_key absence NOT scored — capability state undetermined ({capability_state})")
         print("KEY: ")
     else:
         print(f"FAIL: {label}: prompt_cache_key present on some requests only: {json.dumps(keys)}")
@@ -258,6 +282,16 @@ else:
     print(f"INFO: {label}: OpenAI-compatible mock emits no usage chunk; usage fields [UNKNOWN] for this wire")
     print("USAGE: unknown")
 PY
+  local py_rc=$?
+  local evidence="$FIXTURE/case-$label/assertions.txt"
+  local seen=0
+  seen="$(grep -cE '^(PASS|FAIL|\[UNKNOWN\]):' "$evidence" 2>/dev/null || true)"
+  if [[ $py_rc -ne 0 ]]; then
+    fail "${label}: evidence parser exited ${py_rc} (evidence may be truncated: ${evidence})"
+  fi
+  if [[ ${seen:-0} -eq 0 ]]; then
+    fail "${label}: evidence parser produced no PASS/FAIL assertions"
+  fi
 }
 
 for spec in "ttl-5m anthropic 5m" "ttl-1h anthropic 1h"; do
@@ -269,6 +303,7 @@ for spec in "ttl-5m anthropic 5m" "ttl-1h anthropic 1h"; do
       PASS:*) pass "${line#PASS: }" ;;
       FAIL:*) fail "${line#FAIL: }" ;;
       INFO:*) note "${line#INFO: }" ;;
+      \[UNKNOWN\]:*) unknown "${line#\[UNKNOWN\]: }" ;;
       KEY:*) ;;
     esac
   done < "$FIXTURE/case-$1/assertions.txt"
@@ -282,6 +317,7 @@ for label in openai-a openai-b; do
       PASS:*) pass "${line#PASS: }" ;;
       FAIL:*) fail "${line#FAIL: }" ;;
       INFO:*) note "${line#INFO: }" ;;
+      \[UNKNOWN\]:*) unknown "${line#\[UNKNOWN\]: }" ;;
       KEY:*) ;;
     esac
   done < "$FIXTURE/case-$label/assertions.txt"
@@ -296,12 +332,16 @@ if [[ -n "$KEY_A" && -n "$KEY_B" ]]; then
     fail "prompt_cache_key is identical across sessions (${KEY_A}) — expected per-session values"
   fi
 else
-  note "prompt_cache_key absent in at least one OpenAI-compatible case (nothing to compare across sessions)"
+  note "prompt_cache_key cross-session comparison not executed: at least one OpenAI-compatible case produced no key (per-case verdict above)"
 fi
 
 unknown "provider-side cache hits and billed cost are NOT observable through a loopback mock; only the wire shape and mock-supplied usage fields above are recorded"
 notrun "real-provider cache measurement would need a live provider account; exact future command: a real Anthropic run with cache.ttl=5m then 1h, reading provider-reported cache_read_input_tokens from the session row"
 notrun "no live-service call in this probe (R-PR9-2 allows exactly one, owned by probe-injection.sh); exact command: opencode api get /api/info"
+
+if [[ $((PASSES + FAILS)) -eq 0 ]]; then
+  fail "no assertions were executed (all evidence parsers produced no PASS/FAIL lines)"
+fi
 
 log "runtime: ${VERSION}"
 if [[ $FAILS -eq 0 ]]; then

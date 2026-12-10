@@ -300,6 +300,10 @@ if lines:
 else:
     print("FAIL: no mock responses recorded")
 PY
+PY_RC=$?
+[[ $PY_RC -eq 0 ]] || fail "evidence parser exited ${PY_RC} (evidence may be truncated: $FIXTURE/assertions.txt)"
+ASSERTIONS_SEEN="$(grep -cE '^(PASS|FAIL|\[UNKNOWN\]):' "$FIXTURE/assertions.txt" 2>/dev/null || true)"
+[[ ${ASSERTIONS_SEEN:-0} -gt 0 ]] || fail "evidence parser produced no PASS/FAIL assertions"
 
 while IFS= read -r line; do
   case "$line" in
@@ -313,6 +317,10 @@ unknown "whether the provider invalidated the cached prefix when the hint change
 unknown "the one-time rewrite cost is NOT observable here; no cost constant is recorded by this probe"
 notrun "real-provider measurement recipe: run the same session on a live Anthropic account, change cache.ttl 5m -> 1h, then compare provider-reported cache_creation_input_tokens / cache_read_input_tokens on the request immediately after the change (a creation spike / read drop is the invalidation signature)"
 notrun "no live-service call in this probe (R-PR9-2 allows exactly one, owned by probe-injection.sh); exact command: opencode api get /api/info"
+
+if [[ $((PASSES + FAILS)) -eq 0 ]]; then
+  fail "no assertions were executed (all evidence parsers produced no PASS/FAIL lines)"
+fi
 
 log "runtime: ${VERSION}"
 if [[ $FAILS -eq 0 ]]; then

@@ -438,6 +438,16 @@ if label == "primary":
 else:
     print(f"INFO: {label}: wrapper mode=fail threw after logging every real session.get result (fault injection)")
 PY
+  local py_rc=$?
+  local evidence="$FIXTURE/assertions-$label.txt"
+  local seen=0
+  seen="$(grep -cE '^(PASS|FAIL|\[UNKNOWN\]):' "$evidence" 2>/dev/null || true)"
+  if [[ $py_rc -ne 0 ]]; then
+    fail "${label}: evidence parser exited ${py_rc} (evidence may be truncated: ${evidence})"
+  fi
+  if [[ ${seen:-0} -eq 0 ]]; then
+    fail "${label}: evidence parser produced no PASS/FAIL assertions"
+  fi
 }
 
 # --- run 1: primary detection (observe-only wrapper) ---
@@ -492,6 +502,10 @@ else:
     print(f"FAIL: primary: no child session row with parent_id in {table} (rows={len(rows)})")
 con.close()
 PY
+DB_PY_RC=$?
+DB_SEEN="$(grep -cE '^(PASS|FAIL|\[UNKNOWN\]):' "$FIXTURE/db-evidence.txt" 2>/dev/null || true)"
+[[ $DB_PY_RC -eq 0 ]] || fail "primary: fixture-DB parser exited ${DB_PY_RC} (evidence may be truncated)"
+[[ ${DB_SEEN:-0} -gt 0 ]] || fail "primary: fixture-DB parser produced no PASS/FAIL assertions"
 while IFS= read -r line; do
   case "$line" in
     PASS:*) pass "${line#PASS: }" ;;
@@ -512,6 +526,10 @@ while IFS= read -r line; do
 done < "$FIXTURE/assertions-fallback.txt"
 
 notrun "no live-service call in this probe (R-PR9-2 allows exactly one, owned by probe-injection.sh); exact command: opencode api get /api/info"
+
+if [[ $((PASSES + FAILS)) -eq 0 ]]; then
+  fail "no assertions were executed (all evidence parsers produced no PASS/FAIL lines)"
+fi
 
 log "runtime: ${VERSION}"
 if [[ $FAILS -eq 0 ]]; then

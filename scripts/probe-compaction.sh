@@ -15,7 +15,10 @@
 #
 # The marker is the frozen common card's first line, which is also the first bytes of
 # the injected monolith. The plugin reassembles system parts per model request, so the
-# expected honest verdict is REINJECTED; a missing/duplicated part fails the probe.
+# expected honest verdict is REINJECTED. A marker present exactly once but outside
+# system[0] is the SURVIVES verdict (carried through the conversation history, not
+# re-injected); it fails this probe because per-request reassembly is the contract
+# under test. A missing (DROPPED) or duplicated (DUPLICATED) part also fails.
 #
 # Usage: scripts/probe-compaction.sh [--keep]
 # Env:   OPENCODE_BIN (default: opencode), SCRATCH_ROOT, PROBE_DRY_RUN=1,
@@ -247,7 +250,7 @@ def check_phase(name, body, expect_present):
         elif total > 1:
             print(f"FAIL: {name}: monolith marker DUPLICATED ({total} occurrences)")
         else:
-            print(f"FAIL: {name}: monolith marker present but not at system index 0")
+            print(f"FAIL: {name}: verdict SURVIVES — monolith marker present exactly once but outside system[0] (carried through the conversation history, not re-injected)")
     hint = parts[0].get("cache_control") or parts[0].get("cache") if parts else None
     if hint is not None:
         print(f"PASS: {name}: cache hint present on the monolith part: {json.dumps(hint)}")
@@ -303,14 +306,39 @@ try:
 except Exception:
     print("INFO: session token row unavailable")
 
+def verdict_of(body):
+    """Classify the observed wire: REINJECTED at system[0], SURVIVES elsewhere."""
+    system = body.get("system") or []
+    parts = [p for p in system if isinstance(p, dict) and isinstance(p.get("text"), str)]
+    total = count(json.dumps(body, ensure_ascii=False), mark)
+    at0 = bool(parts) and parts[0]["text"].startswith(mark)
+    if total == 0:
+        return "DROPPED"
+    if total > 1:
+        return "DUPLICATED"
+    if at0:
+        return "REINJECTED"
+    return "SURVIVES"
+
 if len(pre) == 1 and len(post) == 1 and len(comp) >= 1:
-    pre_ok = count(json.dumps(pre[0], ensure_ascii=False), mark) == 1
-    post_ok = count(json.dumps(post[0], ensure_ascii=False), mark) == 1
-    if pre_ok and post_ok:
-        print("PASS: verdict REINJECTED — the marker is present exactly once before and after compaction (system parts are reassembled per request)")
-    elif not post_ok:
-        print("FAIL: verdict DROPPED/DUPLICATED — the post-compaction request does not carry exactly one marker")
+    pre_v = verdict_of(pre[0])
+    post_v = verdict_of(post[0])
+    print(f"INFO: verdict pre-compaction={pre_v} post-compaction={post_v}")
+    if pre_v == "REINJECTED" and post_v == "REINJECTED":
+        print("PASS: verdict REINJECTED — the marker is present exactly once at system index 0 before and after compaction (system parts are reassembled per request)")
+    elif post_v == "SURVIVES":
+        print("FAIL: verdict SURVIVES — after compaction the marker is present exactly once but outside system[0] (carried through the conversation history); per-request reassembly is not proven")
+    elif post_v in ("DROPPED", "DUPLICATED"):
+        print(f"FAIL: verdict {post_v} — the post-compaction request does not carry exactly one marker at system index 0")
+    else:
+        print(f"FAIL: verdict pre={pre_v} post={post_v} — the pre-compaction request is not a clean REINJECTED wire")
+else:
+    print(f"FAIL: verdict UNKNOWN — expected one pre and one post compaction request (pre={len(pre)} post={len(post)})")
 PY
+PY_RC=$?
+[[ $PY_RC -eq 0 ]] || fail "evidence parser exited ${PY_RC} (evidence may be truncated: $FIXTURE/assertions.txt)"
+ASSERTIONS_SEEN="$(grep -cE '^(PASS|FAIL|\[UNKNOWN\]):' "$FIXTURE/assertions.txt" 2>/dev/null || true)"
+[[ ${ASSERTIONS_SEEN:-0} -gt 0 ]] || fail "evidence parser produced no PASS/FAIL assertions"
 
 while IFS= read -r line; do
   case "$line" in
@@ -321,6 +349,10 @@ while IFS= read -r line; do
 done < "$FIXTURE/assertions.txt"
 
 notrun "no live-service call in this probe (R-PR9-2 allows exactly one, owned by probe-injection.sh); exact command: opencode api get /api/info"
+
+if [[ $((PASSES + FAILS)) -eq 0 ]]; then
+  fail "no assertions were executed (all evidence parsers produced no PASS/FAIL lines)"
+fi
 
 log "runtime: ${VERSION}"
 if [[ $FAILS -eq 0 ]]; then
