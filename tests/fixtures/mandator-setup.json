@@ -133,6 +133,9 @@
   "cache": {
     "ttl": "5m"
   },
+  "audit": {
+    "path": ""
+  },
   "messages": {
     "complianceWarning": " COMPLIANCE WARNING: all output is audited against the requirements of the skills applied in this session — work that violates them is REJECTED and must be redone. This explicitly covers dispatches: a subagent sent with a poorly written brief (violating prompt-engineering requirements — vague task, missing context/constraints, no report contract) will be REJECTED and must be re-dispatched.",
     "generalBan": "DENIED by dispatch-policy plugin: agent type \"{agent}\" is FORBIDDEN by owner mandate. Re-dispatch with a specialized agent type — e.g. code-reviewer, backend-architect, frontend-developer, trend-researcher (full list: opencode debug agents).",

@@ -141,6 +141,13 @@ export type ResolvedConfig = {
     ttl: "5m" | "1h" // ephemeral cache-hint TTL on the prepended monolith part
     problems: string[] // invalid TTL ⇒ fallback "5m" + warning
   }
+  // P1-4 (PR-10): optional structured deny audit. Warn-class like the presentation
+  // groups: an invalid value keeps the audit OFF (the effective default "") and records
+  // a problem — it never denies and never weakens any enforcement guard.
+  audit: {
+    path: string // "" = audit off (no logger, no write attempt); non-empty = JSONL file
+    problems: string[] // audit.path errors — effective off
+  }
   caps: {
     identicalMax: number | null
     chainMax: number | null
@@ -176,9 +183,9 @@ export type ResolvedConfig = {
 
 export type ResolveResult = { resolved: ResolvedConfig; problems: string[] }
 
-// Groups recognized by the taxonomy (DEFAULTS) — all wired as of P1-2 (45 options in
-// 11 groups; P0-8 closed at 36/8, PR-7 added monolith/cache/profiles with 8 options,
-// PR-8 adds gates.leafDispatch).
+// Groups recognized by the taxonomy (DEFAULTS) — all wired as of PR-10 (46 options in
+// 12 groups; P0-8 closed at 36/8, PR-7 added monolith/cache/profiles with 8 options,
+// PR-8 added gates.leafDispatch, PR-10 added audit.path).
 const KNOWN_GROUPS = [
   "dispatch",
   "skills",
@@ -189,6 +196,7 @@ const KNOWN_GROUPS = [
   "profiles",
   "monolith",
   "cache",
+  "audit",
   "messages",
   "primer",
 ]
@@ -211,6 +219,7 @@ const GROUP_KEYS: Record<string, string[]> = {
   profiles: ["orchestrator", "subagent"],
   monolith: ["position"],
   cache: ["ttl"],
+  audit: ["path"],
   messages: [
     "complianceWarning",
     "generalBan",
@@ -1123,6 +1132,26 @@ export function resolveOptions(raw: unknown): ResolveResult {
     problems: cacheProblems,
   }
 
+  // --- audit group (P1-4, warn-class observability) ---
+  // `audit.path` "" = off. An invalid value records a problem and keeps the effective
+  // default "" (audit off) — the audit NEVER fails enforcement closed. The path is
+  // ~-expanded at setup by the plugin (the same expandTilde resolver as the path
+  // options); there is no second path scheme.
+  const auditProblems: string[] = []
+  const auditRaw = o.audit
+  const auditOK = !("audit" in o) || isPlainObject(auditRaw)
+  if ("audit" in o && !auditOK) {
+    auditProblems.push(
+      `options group "audit" must be a plain object (got ${fmtGot(auditRaw)}); audit logging stays off (effective default "")`,
+    )
+  }
+  const au = auditOK && isPlainObject(auditRaw) ? auditRaw : {}
+  if (auditOK && "audit" in o) scanUnknownKeys("audit", au, problems)
+  const audit: ResolvedConfig["audit"] = {
+    path: stringOption(au, "audit.path", auditProblems, DEFAULTS.audit.path, 'audit logging stays off (effective default "")'),
+    problems: auditProblems,
+  }
+
   // --- caps group ---
   const identicalProblems: string[] = []
   const chainMaxProblems: string[] = []
@@ -1275,6 +1304,7 @@ export function resolveOptions(raw: unknown): ResolveResult {
     ...profiles.problems,
     ...monolith.problems,
     ...cache.problems,
+    ...audit.problems,
     ...caps.identicalProblems,
     ...caps.chainMaxProblems,
     ...caps.markerProblems,
@@ -1300,7 +1330,7 @@ export function resolveOptions(raw: unknown): ResolveResult {
   }
 
   return {
-    resolved: deepFreeze({ dispatch, skills, gates, structure, paths, caps, profiles, monolith, cache, messages, primer }),
+    resolved: deepFreeze({ dispatch, skills, gates, structure, paths, caps, profiles, monolith, cache, audit, messages, primer }),
     problems,
   }
 }

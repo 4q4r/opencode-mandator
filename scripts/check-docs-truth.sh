@@ -6,9 +6,9 @@
 #
 #   T1 "v2.0.27" outside explicitly allowlisted, DATED historical mentions.
 #   T2 "7 groups" / "36 options" / "8 groups" / "36 option values" — superseded
-#      option counts. Current truth: 45 options in 11 groups; the monolith keys
+#      option counts. Current truth: 46 options in 12 groups; the monolith keys
 #      sit at their A0 defaults; plan targets are labeled as targets
-#      (P1 51/11; P2 51/11 — P1-1 delivered 44/11, PR-8 delivered 45/11).
+#      (P1 51/12; P2 51/12 — P1-1 delivered 44/11, PR-8 45/11, PR-10 46/12).
 #   T3 "background: true" as a dispatch policy claim — the background option
 #      is retired; subagents run in the background by platform default and the
 #      completion evidence is the terminal notification / exit result.
