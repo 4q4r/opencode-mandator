@@ -307,6 +307,158 @@ export const _testRead = {
   fn: (p: string | URL): string => fs.readFileSync(p, "utf8"),
 }
 
+// P1-2 leaf-catalog seam: the deterministic skills-tree scan behind the available-skill
+// catalog (same object-with-fn convention; tests stub it so no real tree is scanned).
+export const _testReaddir = {
+  fn: (p: string): string[] =>
+    fs
+      .readdirSync(p, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name),
+}
+
+// P1-2 leaf identification (controller ruling R-PR8-1). PRIMARY: resolve the calling
+// session's own metadata (session.get → non-empty parentID); a session with a parent is a
+// leaf. FALLBACK: record child session ids from completed subagent results. A session
+// whose metadata is unavailable and that was never recorded is NEVER treated as a leaf —
+// an unidentified orchestrator must not be false-denied. Lifetimes match the compliance
+// Maps (cleared on restart/hot-reload). PR-9 (probe-profile.sh) owns the live proof;
+// PR-8 claims unit-level behavior only.
+const recordedLeafIDs = new Set<string>()
+const leafCache = new Map<string, boolean>()
+
+type SessionLookup = {
+  get?: (input: { sessionID: string }) => Promise<{ parentID?: string }>
+}
+
+async function isLeafSession(sessionID: string | undefined, domain: SessionLookup | undefined): Promise<boolean> {
+  if (!sessionID) return false
+  if (recordedLeafIDs.has(sessionID)) return true
+  const cached = leafCache.get(sessionID)
+  if (cached !== undefined) return cached
+  let leaf = false
+  if (domain && typeof domain.get === "function") {
+    try {
+      const info = await domain.get({ sessionID })
+      leaf = typeof info?.parentID === "string" && info.parentID !== ""
+    } catch {
+      leaf = false // metadata unavailable ⇒ cannot positively identify a leaf ⇒ allow
+    }
+  }
+  leafCache.set(sessionID, leaf)
+  return leaf
+}
+
+// The executor's session ids are `ses_...`; tests and older records may use `sess-...`.
+// Only id-shaped strings are accepted, so a prose/unknown result can never poison the set.
+function asSessionID(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const v = value.trim()
+  return /^(ses_[A-Za-z0-9]+|sess-[A-Za-z0-9-]+)$/.test(v) ? v : undefined
+}
+
+function sessionIDFromText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const hit = value.match(/\b(ses_[A-Za-z0-9]+|sess-[A-Za-z0-9-]+)\b/)
+  return hit ? hit[0] : undefined
+}
+
+// Fallback identification: a completed subagent result carries the child session id in
+// its metadata, structured output, or the terminal text
+// ("The subagent is working in the background (sessionID: ses_...)").
+function childSessionIDFromResult(result: unknown): string | undefined {
+  if (!result || typeof result !== "object") return undefined
+  const r = result as { metadata?: Record<string, unknown>; output?: unknown; content?: unknown }
+  const meta = r.metadata ?? {}
+  for (const key of ["sessionID", "sessionId", "session_id", "childSessionID"]) {
+    const id = asSessionID(meta[key])
+    if (id) return id
+  }
+  const direct = asSessionID(r.output)
+  if (direct) return direct
+  if (r.output && typeof r.output === "object") {
+    const o = r.output as Record<string, unknown>
+    for (const key of ["sessionID", "sessionId", "session_id"]) {
+      const id = asSessionID(o[key])
+      if (id) return id
+    }
+  }
+  if (Array.isArray(r.content)) {
+    for (const part of r.content) {
+      const text =
+        part && typeof part === "object" && (part as { type?: string }).type === "text"
+          ? (part as { text?: unknown }).text
+          : part
+      const id = sessionIDFromText(text)
+      if (id) return id
+    }
+    return undefined
+  }
+  return sessionIDFromText(r.content)
+}
+
+// P1-2: optional Memory block parsing (profiles.subagent.memoryFromBrief). Path entries
+// (starting with ~/ or with the configured memory tree) are read and appended to the
+// dispatch prompt; every other entry is an inline excerpt passed through untouched.
+// Traversal/outside-tree is a deny; an unreadable in-tree file is a fail-open warning.
+// Supplied memory never enters the cached monolith.
+type MemoryResolution =
+  | { kind: "ok"; prompt: string; warnings: string[] }
+  | { kind: "outside"; path: string }
+
+function resolveMemoryBlock(prompt: string, treeRaw: string): MemoryResolution {
+  const tree = expandTilde(treeRaw).replace(/\/+$/, "")
+  const rawTree = treeRaw.replace(/\/+$/, "")
+  const lines = prompt.split("\n")
+  let start = -1
+  let remainder = ""
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^(Memory \(optional\):|Memory:)(.*)$/)
+    if (match) {
+      start = i
+      remainder = match[2] ?? ""
+      break
+    }
+  }
+  if (start === -1) return { kind: "ok", prompt, warnings: [] }
+
+  const entries: string[] = []
+  const first = remainder.trim()
+  if (first !== "") entries.push(first)
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^(Role:|Task:|Context:|Constraints:|Output format:)/.test(lines[i])) break
+    const line = lines[i].trim()
+    if (line === "" || line.startsWith("#")) continue
+    entries.push(line)
+  }
+  if (entries.length === 0) return { kind: "ok", prompt, warnings: [] }
+
+  const appended: string[] = []
+  const warnings: string[] = []
+  for (const entry of entries) {
+    const isPath =
+      entry.startsWith("~/") ||
+      (rawTree !== "" && entry.startsWith(rawTree)) ||
+      (tree !== "" && entry.startsWith(tree))
+    if (!isPath) continue // inline excerpt: no read, no validation
+    if (entry.split("/").includes("..")) return { kind: "outside", path: entry }
+    const resolved = path.resolve(expandTilde(entry))
+    const rel = path.relative(tree, resolved)
+    if (tree === "" || rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      return { kind: "outside", path: entry }
+    }
+    try {
+      appended.push(`Supplied memory (${entry}):\n${_testRead.fn(resolved)}`)
+    } catch (e) {
+      warnings.push(`[memory-from-brief] unreadable memory path ${entry}: ${errorText(e)}; entry skipped`)
+    }
+  }
+  let out = prompt
+  for (const warning of warnings) out += `\n\n${warning}`
+  for (const body of appended) out += `\n\n${body}`
+  return { kind: "ok", prompt: out, warnings }
+}
+
 // Per-session compliance state; cleared on server restart (fail-closed: sessions
 // re-gate after a restart) and on every plugin hot-reload (setup re-runs). Only
 // completed `skill` and `read` executions are recorded (execute.after with status
@@ -404,7 +556,7 @@ function enforcementDisabled(): boolean {
 // P1-1 (PR-7): frozen monolith artifacts live in gate-card/ next to src/ and are
 // versioned by MONOLITH_VERSION. Setup reads them through the _testRead seam once and
 // caches the assembled text; the context hook reuses it for every agent-loop request.
-type MonolithArtifact = "common-card" | "orchestrator-profile" | "brief-template"
+type MonolithArtifact = "common-card" | "orchestrator-profile" | "leaf-profile" | "brief-template"
 
 function monolithArtifactPath(base: MonolithArtifact): URL {
   return new URL(`../gate-card/${base}-v${MONOLITH_VERSION}.txt`, import.meta.url)
@@ -422,17 +574,11 @@ function errorText(e: unknown): string {
 }
 
 type MonolithBuild = { text: string; problems: string[] }
+type Monoliths = { orchestrator: MonolithBuild; leaf: MonolithBuild | null }
 
-function buildMonolith(cfg: ResolvedConfig): MonolithBuild {
-  let card: string
-  try {
-    card = _testRead.fn(monolithArtifactPath("common-card"))
-  } catch (e) {
-    return {
-      text: "",
-      problems: [`monolith: gate-card common card unreadable (${errorText(e)}); no monolith injected`],
-    }
-  }
+const SKILLS_TREE = path.join(os.homedir(), ".config", "opencode", "skills")
+
+function buildOrchestratorMonolith(cfg: ResolvedConfig, card: string): MonolithBuild {
   // Any invalid profile option degrades the whole profile to the common card only; the
   // resolver already recorded why (profiles.problems trails via the config-problems part).
   if (cfg.profiles.problems.length > 0) return { text: card, problems: [] }
@@ -451,7 +597,7 @@ function buildMonolith(cfg: ResolvedConfig): MonolithBuild {
       const ids = [...new Set([...cfg.skills.mandatory, ...cfg.skills.orchestrator])]
       for (const id of ids) {
         if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error(`invalid skill id "${id}"`)
-        parts.push(_testRead.fn(path.join(os.homedir(), ".config", "opencode", "skills", id, "SKILL.md")))
+        parts.push(_testRead.fn(path.join(SKILLS_TREE, id, "SKILL.md")))
       }
     }
     if (orch.memory) {
@@ -479,6 +625,56 @@ function buildMonolith(cfg: ResolvedConfig): MonolithBuild {
   }
 }
 
+// P1-2 leaf monolith: common card + frozen leaf profile + the deterministic sorted
+// available-skill catalog + the configured base-skill bodies. Every id in
+// skills.mandatory / skills.orchestrator is filtered out — process-skill bodies never
+// enter a leaf. Invalid or unreadable leaf input degrades to the common card only.
+function buildLeafMonolith(cfg: ResolvedConfig, card: string): MonolithBuild {
+  if (cfg.profiles.problems.length > 0) return { text: card, problems: [] }
+  let stage = "profiles.subagent.card"
+  try {
+    const parts: string[] = [card]
+    parts.push(_testRead.fn(monolithArtifactPath("leaf-profile")))
+    stage = "profiles.subagent.card (skill catalog)"
+    const ids = _testReaddir.fn(SKILLS_TREE).slice().sort()
+    parts.push(`Available skills: ${ids.length > 0 ? ids.join(", ") : "(none)"}`)
+    const excluded = new Set([...cfg.skills.mandatory, ...cfg.skills.orchestrator])
+    for (const id of cfg.profiles.subagent.baseSkills) {
+      if (excluded.has(id)) continue
+      stage = `profiles.subagent.baseSkills (${id})`
+      if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error(`invalid skill id "${id}"`)
+      parts.push(_testRead.fn(path.join(SKILLS_TREE, id, "SKILL.md")))
+    }
+    return { text: joinMonolithSections(parts), problems: [] }
+  } catch (e) {
+    return {
+      text: card,
+      problems: [
+        `monolith: ${stage} input unreadable or invalid (${errorText(e)}); leaf profile degraded to the common card only`,
+      ],
+    }
+  }
+}
+
+function buildMonoliths(cfg: ResolvedConfig): Monoliths {
+  let card: string
+  try {
+    card = _testRead.fn(monolithArtifactPath("common-card"))
+  } catch (e) {
+    return {
+      orchestrator: {
+        text: "",
+        problems: [`monolith: gate-card common card unreadable (${errorText(e)}); no monolith injected`],
+      },
+      leaf: null,
+    }
+  }
+  return {
+    orchestrator: buildOrchestratorMonolith(cfg, card),
+    leaf: cfg.gates.leafDispatch && cfg.profiles.subagent.card ? buildLeafMonolith(cfg, card) : null,
+  }
+}
+
 export default Plugin.define({
   id: "dispatch-policy",
   async setup(ctx) {
@@ -496,7 +692,9 @@ export default Plugin.define({
     // files are read ONCE here through the _testRead seam; the hook never touches the
     // filesystem and never mutates the cached strings. `append` (the default) keeps the
     // legacy primer path byte-identical and does not even read the artifacts.
-    const MONOLITH = CFG.monolith.position === "prepend" ? buildMonolith(CFG) : null
+    const MONOLITHS = CFG.monolith.position === "prepend" ? buildMonoliths(CFG) : null
+    const MONOLITH = MONOLITHS?.orchestrator ?? null
+    const LEAF_MONOLITH = MONOLITHS?.leaf ?? null
 
     // Flexibility Phase 3: presentation groups — the deny builders close over the
     // RESOLVED templates (CFG.messages) instead of DEFAULTS; primer injection uses
@@ -533,6 +731,11 @@ export default Plugin.define({
     // ext 6.7: actionable deny for missing/empty agent (runtime would only produce the
     // generic schema error "Invalid arguments … agent: Missing key" — no policy guidance).
     const DENY_AGENT_MISSING = rendered(MSG.agentMissing, MSG.agentMissing) + COMPLIANCE_WARNING
+
+    // P1-2: a leaf must never fan out (Appendix B wording; no new messages.* option).
+    const DENY_LEAF_DISPATCH =
+      "DENIED by dispatch-policy plugin: a leaf must not dispatch; return NEEDS_CONTEXT to the controller." +
+      COMPLIANCE_WARNING
 
     // ext 6.1: fresh dispatch brief never instructs the subagent to read global memory.
     const DENY_MEMORY_MANDATE = rendered(MSG.memoryMandateFail, MSG.memoryMandateFail) + COMPLIANCE_WARNING
@@ -694,7 +897,7 @@ export default Plugin.define({
     }
 
     // Layer 1: intercept subagent dispatches before execution.
-    await ctx.tool.hook("execute.before", (event) => {
+    await ctx.tool.hook("execute.before", async (event) => {
       if (enforcementDisabled()) return
       const input = (event.input ?? {}) as Record<string, unknown>
       // P0-8: argument-equality owner locks run FIRST — a deterministic policy guard,
@@ -725,6 +928,12 @@ export default Plugin.define({
         // Phase 1: forbiddenAgents is a LIST — deny when the agent matches ANY entry.
         if (typeof input.agent === "string" && forbiddenAgents.includes(input.agent))
           throw new Error(denyGeneral(input.agent))
+        // P1-2 (R-PR8-1): a positively identified leaf must not dispatch — fresh or
+        // continuation alike. Runs after the bans/missing-agent checks and before the
+        // skill gate/structure/memory-mandate/loop-breaker chain.
+        if (CFG.gates.leafDispatch && (await isLeafSession(event.sessionID, ctx.session))) {
+          throw new Error(DENY_LEAF_DISPATCH)
+        }
       }
       // Skill + memory gate: gated actions wait until this session loaded the
       // mandatory skills and read root MEMORY.md; dispatches additionally need the
@@ -860,6 +1069,20 @@ export default Plugin.define({
             }
           }
         }
+        // P1-2: optional Memory block — parsed only after every deny check passed, so
+        // supplied contents can never satisfy/alter the structure or mandate checks.
+        // The block stays in the brief; only the named file contents are appended.
+        if (CFG.profiles.subagent.memoryFromBrief && memoryTreePath !== "") {
+          const prompt = typeof input.prompt === "string" ? input.prompt : ""
+          const resolvedMemory = resolveMemoryBlock(prompt, CFG.paths.memoryTree)
+          if (resolvedMemory.kind === "outside") {
+            throw new Error(
+              `DENIED by dispatch-policy plugin: Memory path ${resolvedMemory.path} is outside the configured memory tree.` +
+                COMPLIANCE_WARNING,
+            )
+          }
+          if (resolvedMemory.prompt !== prompt) input.prompt = resolvedMemory.prompt
+        }
       } else if (stitchScope.has(event.tool)) {
         // §C(c) Phase 2: broken structure blocks/profiles fail BOTH surfaces closed;
         // broken stitch knobs (tools list / floor) fail only this surface. The combined
@@ -941,6 +1164,14 @@ export default Plugin.define({
       if (enforcementDisabled()) return
       if (event.status !== "completed") return
       const input = (event.input ?? {}) as Record<string, unknown>
+      // P1-2 fallback identification: a completed subagent result carries the child
+      // session id; remember it so the child's own dispatches are denied. A continuation
+      // result names the same existing child — recording it never creates a new leaf.
+      if (event.tool === "subagent") {
+        const child = childSessionIDFromResult((event as { result?: unknown }).result)
+        if (child) recordedLeafIDs.add(child)
+        return
+      }
       if (event.tool === "skill") {
         const skillID = typeof input.id === "string" ? input.id : undefined
         if (!skillID) return
@@ -970,20 +1201,24 @@ export default Plugin.define({
     // non-empty — with no options the resolved primer.text is "" and NOTHING is
     // injected. With the canonical fixture the injected text is the fixture's PRIMER
     // verbatim.
-    await ctx.session.hook("context", (event) => {
+    await ctx.session.hook("context", async (event) => {
       if (enforcementDisabled()) return
       if (CFG.monolith.position === "prepend") {
         // A1/A2: exactly one first-position part with the ephemeral cache hint; the
-        // legacy primer is NOT injected (the monolith replaces it). Config problems —
-        // including assembly-time profile degradations — always trail it, unsynced.
-        if (MONOLITH !== null && MONOLITH.text !== "") {
+        // legacy primer is NOT injected (the monolith replaces it). P1-2: a positively
+        // identified leaf receives the leaf monolith when it was assembled; every other
+        // session (and every unidentified one) receives the orchestrator monolith.
+        // Config problems — including profile degradations — always trail it, unsynced.
+        const leaf = await isLeafSession(event.sessionID, ctx.session)
+        const chosen = leaf && LEAF_MONOLITH !== null ? LEAF_MONOLITH : MONOLITH
+        if (chosen !== null && chosen.text !== "") {
           event.system.unshift({
             type: "text",
-            text: MONOLITH.text,
+            text: chosen.text,
             cache: { type: "ephemeral", ttl: CFG.cache.ttl },
           })
         }
-        const trailing = [...CONFIG_PROBLEMS, ...(MONOLITH?.problems ?? [])]
+        const trailing = [...CONFIG_PROBLEMS, ...(chosen?.problems ?? [])]
         if (trailing.length > 0) {
           event.system.push({ type: "text", text: `dispatch-policy config problems: ${trailing.join("; ")}` })
         }

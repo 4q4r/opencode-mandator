@@ -140,7 +140,7 @@ opencode-mandator/
 ├── src/
 │   ├── dispatch-policy.ts        # the plugin — enforcement hooks, PRIMER, deny messages (single source of truth)
 │   ├── defaults.ts               # the EMPTY defaults — the all-off config; unconfigured = completely inert (opt-in)
-│   ├── config.ts                 # options resolver — 44 options in 11 groups, hybrid failure semantics
+│   ├── config.ts                 # options resolver — 45 options in 11 groups, hybrid failure semantics
 │   └── version.ts                # PLUGIN_VERSION (from package.json), MONOLITH_VERSION, MONOLITH_SHA256
 ├── gate-card/                    # frozen monolith v2 artifacts (LF, trailing LF) — common card, profile blocks, brief template
 ├── plugin-package/               # package-mode entry — the object-form plugins entry loads THIS directory (carries options)
@@ -187,7 +187,7 @@ file-discovered plugins carry no options:
 {
   "plugins": [
     { "package": "~/projects/opencode-mandator/plugin-package",
-      "options": { /* 44 options in 11 groups — see below */ } }
+      "options": { /* 45 options in 11 groups — see below */ } }
   ]
 }
 ```
@@ -204,7 +204,8 @@ file-discovered plugins carry no options:
   ephemeral cache hint (common card → orchestrator profile → skill bodies → memory
   files → brief template). See [`docs/RULES.md` §6.5](docs/RULES.md) and the A0/A1/A2
   examples in [`docs/CONFIG-EXAMPLES.md`](docs/CONFIG-EXAMPLES.md). The leaf profile is
-  staged but never injected until P1-2.
+  assembled only when `profiles.subagent.card` and `gates.leafDispatch` are both on and
+  is selected per session, so the canonical setup still runs the orchestrator path.
 - **Worked examples** — [`docs/CONFIG-EXAMPLES.md`](docs/CONFIG-EXAMPLES.md):
   alternative setup, minimal override, primer append.
 - **Normative spec** — [`docs/RULES.md` §6](docs/RULES.md): the full option table,
@@ -215,11 +216,12 @@ file-discovered plugins carry no options:
 - **Option changes are picked up live; module changes depend on the case** — see the
   four-case restart matrix in [Quick Start → Restart](#3-restart); `opencode service
   restart` is the deterministic catch-all, not the only apply path for option edits.
-- **Option counts** — current authoritative: **44 options in 11 groups**
+- **Option counts** — current authoritative: **45 options in 11 groups**
   (`tests/fixtures/mandator-setup.json` + `tests/setup-parity.test.ts`, which asserts
-  11 groups / 44 option values; P0-8 added `gates.argumentRules` +
-  `messages.argumentRuleFail`, and P1-1 added the eight `profiles` / `monolith` /
-  `cache` options). Plan **targets** (not current state): P1 **51 in 11**;
+  11 groups / 45 option values; P0-8 added `gates.argumentRules` +
+  `messages.argumentRuleFail`, P1-1 added the eight `profiles` / `monolith` /
+  `cache` options, and P1-2 added `gates.leafDispatch`). Plan **targets** (not current
+  state): P1 **51 in 11**;
   P2 **51 in 11**. The historical 36-options-in-7-groups and 36-options-in-8-groups
   figures are superseded — do not reintroduce them.
 
