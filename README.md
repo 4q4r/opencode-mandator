@@ -344,7 +344,7 @@ unchanged.
 ## ✅ Testing
 
 `bun test` runs seven suites against the real `@opencode/plugin` `Plugin.define` wrapper
-with a mock ctx (261 tests, all green):
+with a mock ctx (262 tests, all green):
 
 - `tests/dispatch-policy.test.ts` — the wave3-a2 probe suite ported 1:1
   (same events, sessions, and state-mutation order) — gated sets, deny messages, partial
@@ -366,7 +366,8 @@ with a mock ctx (261 tests, all green):
   `gates.leafDispatch` resolver semantics.
 - `tests/audit-log.test.ts` — the optional JSONL deny audit: default off, exactly one
   well-typed line per deny, allow paths write nothing, redaction, fail-open on an
-  unwritable path, structure `detail.missing`, and an invalid `audit.path` effective off.
+  unwritable path, structure `detail.missing`, `read-gate` vs `skill-gate` ids, and an
+  invalid `audit.path` effective off.
 
 Live probes (runtime facts bun cannot see; not part of `bun test`):
 `scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, and

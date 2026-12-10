@@ -266,4 +266,29 @@ describe("audit.path — JSONL deny log", () => {
     await sleep(100)
     expect(fs.readdirSync(dir)).toEqual([])
   })
+
+  test("9. read-only gate miss emits read-gate (skill-gate stays for skill misses)", async () => {
+    const file = tempAuditPath()
+    await setupWith({ audit: { path: file } })
+    const sid = "sess-audit-readgate"
+    const skills = [
+      ...(SETUP.skills as { mandatory: string[] }).mandatory,
+      ...(SETUP.skills as { orchestrator: string[] }).orchestrator,
+    ]
+    for (const id of skills) await loadSkill(sid, id)
+    await loadRead(sid, `${os.homedir()}/.config/opencode/MEMORY.md`)
+    // Every skill is loaded; only the two workflow reads are missing → gate deny whose
+    // missing list carries no `skill "…"` item, so the rule id must be read-gate.
+    const msg = await deny({
+      tool: "subagent",
+      sessionID: sid,
+      input: { agent: "code-reviewer", prompt: "Role: r\nTask: t\nContext: c\nConstraints: x\nOutput format: o" },
+    })
+    expect(msg).not.toBeNull()
+    expect(msg!).toContain("read of ~/.config/opencode/memory/topics/workflow.md")
+    expect(msg!).not.toContain('skill "')
+    const lines = await waitForLines(file, 1)
+    expect(lines).toHaveLength(1)
+    expect((JSON.parse(lines[0]) as { rule: string }).rule).toBe("read-gate")
+  })
 })
