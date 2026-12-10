@@ -25,8 +25,9 @@ import { resolveOptions } from "./config.ts"
 // CONFIG-ERROR naming the path) / structure.subagentProfile / structure.stitchProfile
 // (cross-validated against blocks) / structure.stitchPromptTools / structure.stitchMinPrompt,
 // paths.memoryIndex / paths.memoryTree. Flexibility Phase 3 (owner-approved,
-// 2026-11-07) wires the PRESENTATION groups (+14; 34 total — the taxonomy is
-// complete): messages.* (12 deny/description templates consumed by the deny builders
+// 2026-11-07) wires the PRESENTATION groups (+14; 34 total after Phase 3), and P0-8
+// adds gates.argumentRules + messages.argumentRuleFail (36 total — the taxonomy is
+// complete): messages.* (13 deny/description templates consumed by the deny builders
 // via fill(); an unknown {var} ⇒ fallback to the default template + problem) and
 // primer.mode/text ("default" → DEFAULTS.primer.text verbatim; "replace" → configured
 // text verbatim; "append" → default + "\n\n" + configured). Presentation problems are
@@ -459,6 +460,21 @@ export default Plugin.define({
       )
     }
 
+    // P0-8: deterministic argument-equality deny. Names ONLY the tool, field, and
+    // expected scalar — the received value is deliberately never interpolated or logged.
+    function denyArgumentRule(rule: { tool: string; field: string; equals: string | number | boolean }): string {
+      return (
+        rendered(
+          MSG.argumentRuleFail,
+          fill(MSG.argumentRuleFail, {
+            tool: rule.tool,
+            field: rule.field,
+            expected: String(rule.equals),
+          }),
+        ) + COMPLIANCE_WARNING
+      )
+    }
+
     // Row-3 gate deny: names exactly what is missing ({missing} template).
     function denyGateMissing(missing: string[]): string {
       return rendered(MSG.gateMissing, fill(MSG.gateMissing, { missing: missing.join("; ") })) + COMPLIANCE_WARNING
@@ -510,6 +526,12 @@ export default Plugin.define({
     const dispatchScope = dispatchBroken ? DEFAULT_DISPATCH_TOOLS : new Set(CFG.dispatch.tools)
     const forbiddenAgents = CFG.dispatch.forbiddenAgents
     const gatesBroken = CFG.gates.problems.length > 0
+    // P0-8: argument-equality locks are INDEPENDENT of the skill/memory gate — they
+    // run first and are enforced even when another gates option is broken. An invalid
+    // list keeps its recoverable tools for the fail-closed CONFIG-ERROR scope.
+    const ARGUMENT_RULES = CFG.gates.argumentRules
+    const argumentRuleProblems = CFG.gates.problems.filter((p) => p.startsWith("gates.argumentRules "))
+    const argumentRuleTargets = new Set(CFG.gates.argumentRuleTargets)
     const gatedScope = gatesBroken ? DEFAULT_GATED_TOOLS : new Set(CFG.gates.tools)
     const exaSubstring = gatesBroken ? DEFAULTS.gates.exaSubstring : CFG.gates.exaSubstring
     // Phase 2: the MCP prefix table + read targets resolve per-setup; when the gates
@@ -581,6 +603,21 @@ export default Plugin.define({
     await ctx.tool.hook("execute.before", (event) => {
       if (enforcementDisabled()) return
       const input = (event.input ?? {}) as Record<string, unknown>
+      // P0-8: argument-equality owner locks run FIRST — a deterministic policy guard,
+      // not a prerequisite gate. Exact tool match + strict equality (no coercion); the
+      // deny names only the tool/field/expected value, never the received value.
+      // Invalid rules fail closed here: recoverable targets get the CONFIG-ERROR before
+      // any ban/gate; with no recoverable target (e.g. a non-array value) every tool
+      // call is denied.
+      if (argumentRuleProblems.length > 0) {
+        if (argumentRuleTargets.size === 0 || argumentRuleTargets.has(event.tool)) {
+          throw new Error(denyConfigError(argumentRuleProblems))
+        }
+      }
+      for (const rule of ARGUMENT_RULES) {
+        if (rule.tool !== event.tool) continue
+        if (input[rule.field] !== rule.equals) throw new Error(denyArgumentRule(rule))
+      }
       if (dispatchScope.has(event.tool)) {
         // §C(c): a broken dispatch guard denies affected calls BEFORE evaluating any
         // ban — the ban parameters themselves may be the broken values.

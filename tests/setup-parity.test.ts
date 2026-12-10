@@ -48,6 +48,11 @@ const ENFORCEMENT_SNAPSHOT = deepFreeze({
       { prefix: "context7", skill: "context7-mcp" },
       { prefix: "adb_mcp", skill: "adb-mcp" },
     ],
+    argumentRules: [
+      { tool: "cloakbrowser_cloak_launch", field: "humanize", equals: true },
+      { tool: "cloakbrowser_cloak_launch", field: "human_preset", equals: "careful" },
+    ],
+    argumentRuleTargets: [],
     readTargets: [
       { key: "memory", suffix: ".config/opencode/MEMORY.md" },
       { key: "workflow", suffix: ".config/opencode/memory/topics/workflow.md" },
@@ -124,8 +129,14 @@ const denyMsg = async (event: any): Promise<string | null> => {
 }
 
 describe("setup parity — the canonical fixture resolves to the owner setup", () => {
-  test("(a) fixture exists, parses, and carries all 8 groups (34 option values)", () => {
-    expect(Object.keys(SETUP).sort()).toEqual(["caps", "dispatch", "gates", "messages", "paths", "primer", "skills", "structure"])
+  test("(a) fixture exists, parses, and carries all 8 groups (36 option values)", () => {
+    const groups = Object.keys(SETUP).sort()
+    expect(groups).toEqual(["caps", "dispatch", "gates", "messages", "paths", "primer", "skills", "structure"])
+    // Count truth: 36 option values across the 8 groups (34 + gates.argumentRules +
+    // messages.argumentRuleFail). messages.mcpSkillHints is one option (a record).
+    const perGroup = groups.map((g) => Object.keys(SETUP[g] as Record<string, unknown>).length)
+    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(36)
+    expect(perGroup).toEqual([3, 3, 6, 13, 2, 2, 2, 5]) // sorted group order above
     expect(SETUP.primer).toHaveProperty("mode", "default")
     expect(typeof (SETUP.primer as { text: string }).text).toBe("string")
   })
@@ -162,6 +173,9 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(messages.identicalLoopFail).toContain("runaway-loop guard on identical (agent, prompt) pairs")
     expect(messages.chainCapFail).toContain("[chain-cap-override] <reason>")
     expect(messages.mcpSkillFail).toContain("requires its skill first")
+    expect(messages.argumentRuleFail).toContain(
+      'tool "{tool}" requires {field}={expected} (owner mandate). Set the argument and re-run this exact call.',
+    )
     expect(messages.memoryOverwriteFail).toContain("whole-file write over an EXISTING global memory file")
     expect(messages.structureFail).toContain(
       "Required headers are exact, English, at column 1, each on its own line, ending with a colon: Role: / Task: / Context: / Constraints: / Output format:. Then re-run this exact call.",
@@ -212,6 +226,22 @@ describe("setup parity — fixture-configured sessions render the fixture texts"
       tool: "subagent",
       sessionID: "sess-setupparity-ban",
       input: { agent: "general", background: true },
+    })
+    expect(m).toBe(expected)
+  })
+
+  test("(b) argument-rule deny renders exactly fill(fixture.argumentRuleFail) + fixture trailer", async () => {
+    const messages = SETUP.messages as Record<string, string>
+    const expected =
+      fill(messages.argumentRuleFail, {
+        tool: "cloakbrowser_cloak_launch",
+        field: "humanize",
+        expected: "true",
+      }) + messages.complianceWarning
+    const m = await denyMsg({
+      tool: "cloakbrowser_cloak_launch",
+      sessionID: "sess-setupparity-arg",
+      input: { humanize: false, human_preset: "careful" },
     })
     expect(m).toBe(expected)
   })

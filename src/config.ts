@@ -79,6 +79,10 @@
 
 import { DEFAULTS, deepFreeze } from "./defaults.ts"
 
+// gates.argumentRules entry: an exact tool name + argument field locked to a JSON scalar
+// value. Strict equality only (no coercion): `1` never equals `"1"`.
+export type ArgumentRule = { tool: string; field: string; equals: string | number | boolean }
+
 // Resolved (per-setup) enforcement config consumed by the plugin's guards. `problems`
 // arrays hold ERROR-class clauses only (they feed the CONFIG-ERROR denies and mark the
 // guard as broken); warnings live exclusively in the top-level `problems` list.
@@ -98,9 +102,11 @@ export type ResolvedConfig = {
     tools: string[]
     exaSubstring: string | null
     mcpRequirements: { prefix: string; skill: string }[]
+    argumentRules: ArgumentRule[] // strict (tool, field) → equals locks; [] = guard off
+    argumentRuleTargets: string[] // recoverable tool names from an INVALID argumentRules list (fail-closed scope)
     readTargets: { key: string; suffix: string }[]
     memoryMandatePattern: string // regex SOURCE (validated by compilation with flags "iu")
-    problems: string[] // tools/exaSubstring/mcpRequirements/readTargets errors — the skill/memory gate fails closed
+    problems: string[] // tools/exaSubstring/mcpRequirements/argumentRules/readTargets errors — the skill/memory gate fails closed
     memoryMandateProblems: string[] // gates.memoryMandatePattern errors — the ext-6.1 fresh-dispatch check fails closed
   }
   structure: {
@@ -139,6 +145,7 @@ export type ResolvedConfig = {
     identicalLoopFail: string
     chainCapFail: string
     mcpSkillFail: string
+    argumentRuleFail: string
     mcpSkillHints: Record<string, string>
     descriptionHint: string
     problems: string[] // presentation fallbacks (unknown {var}, wrong type, …)
@@ -151,13 +158,13 @@ export type ResolvedConfig = {
 
 export type ResolveResult = { resolved: ResolvedConfig; problems: string[] }
 
-// Groups recognized by the taxonomy (DEFAULTS) — all wired as of Phase 3 (34 options).
+// Groups recognized by the taxonomy (DEFAULTS) — all wired as of P0-8 (36 options).
 const KNOWN_GROUPS = ["dispatch", "skills", "gates", "caps", "structure", "paths", "messages", "primer"]
 // Known keys per wired group; anything else inside a group is an unknown key (warn+ignore).
 const GROUP_KEYS: Record<string, string[]> = {
   dispatch: ["tools", "forbiddenAgents", "requireAgent"],
   skills: ["mandatory", "orchestrator"],
-  gates: ["tools", "exaSubstring", "mcpRequirements", "readTargets", "memoryMandatePattern"],
+  gates: ["tools", "exaSubstring", "mcpRequirements", "argumentRules", "readTargets", "memoryMandatePattern"],
   caps: ["identicalMax", "chainMax", "chainOverrideMarker"],
   structure: ["blocks", "subagentProfile", "stitchProfile", "stitchPromptTools", "stitchMinPrompt"],
   paths: ["memoryIndex", "memoryTree"],
@@ -172,6 +179,7 @@ const GROUP_KEYS: Record<string, string[]> = {
     "identicalLoopFail",
     "chainCapFail",
     "mcpSkillFail",
+    "argumentRuleFail",
     "mcpSkillHints",
     "descriptionHint",
   ],
@@ -194,6 +202,7 @@ const MESSAGE_TEMPLATE_VARS: Record<string, readonly string[]> = {
   identicalLoopFail: ["n"],
   chainCapFail: ["n", "cap"],
   mcpSkillFail: ["tool", "skill", "hint"],
+  argumentRuleFail: ["tool", "field", "expected"],
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -333,6 +342,52 @@ function mcpRequirementsOption(
     return fallback.map((e) => ({ ...e }))
   }
   return (v as { prefix: string; skill: string }[]).map((e) => ({ prefix: e.prefix, skill: e.skill }))
+}
+
+// gates.argumentRules (P0-8): array of {tool, field, equals} locks. Exact tool match +
+// strict (non-coerced) equality on the named input field. `[]` is valid (guard off).
+// Invalid list ⇒ the gates group records a problem and the ARGUMENT guard fails closed:
+// the resolver keeps every recoverable non-empty `tool` so the hook can scope the
+// CONFIG-ERROR; with no recoverable target (non-array, or no named tool) the hook denies
+// every call. Rules are never silently dropped or partially applied.
+function argumentRulesOption(
+  raw: Record<string, unknown>,
+  path: string,
+  problems: string[],
+  fallback: readonly ArgumentRule[],
+  consequence: string,
+): { rules: ArgumentRule[]; targets: string[] } {
+  const v = raw[keyOf(path)]
+  if (v === undefined) return { rules: fallback.map((e) => ({ ...e })), targets: [] }
+  const targets: string[] = []
+  let ok = Array.isArray(v)
+  if (Array.isArray(v)) {
+    for (const e of v) {
+      if (isPlainObject(e) && typeof e.tool === "string" && e.tool.length > 0) targets.push(e.tool)
+    }
+    const seen = new Set<string>()
+    ok = v.every((e) => {
+      if (!isPlainObject(e)) return false
+      if (typeof e.tool !== "string" || e.tool.length === 0) return false
+      if (typeof e.field !== "string" || e.field.length === 0) return false
+      const equals = e.equals
+      if (!(typeof equals === "string" || typeof equals === "boolean" || (typeof equals === "number" && Number.isFinite(equals)))) return false
+      const pair = `${e.tool}\u0000${e.field}`
+      if (seen.has(pair)) return false
+      seen.add(pair)
+      return true
+    })
+  }
+  if (!ok) {
+    problems.push(
+      `${path} must be an array of {tool, field, equals} objects with non-empty string tool/field and a defined string/number/boolean equals; duplicate (tool, field) pairs are invalid (got ${fmtGot(v)}); ${consequence}`,
+    )
+    return { rules: [], targets: [...new Set(targets)] }
+  }
+  return {
+    rules: (v as ArgumentRule[]).map((e) => ({ tool: e.tool, field: e.field, equals: e.equals })),
+    targets: [],
+  }
 }
 
 // gates.readTargets (design §A #10): array of {key, suffix} objects with non-empty
@@ -711,6 +766,13 @@ export function resolveOptions(raw: unknown): ResolveResult {
   }
   const g = gatesOK && isPlainObject(gatesRaw) ? gatesRaw : {}
   if (gatesOK && "gates" in o) scanUnknownKeys("gates", g, problems)
+  const argumentRules = argumentRulesOption(
+    g,
+    "gates.argumentRules",
+    gatesProblems,
+    DEFAULTS.gates.argumentRules,
+    "argument-equality guard failing closed",
+  )
   const readTargets = readTargetsOption(
     g,
     "gates.readTargets",
@@ -736,6 +798,8 @@ export function resolveOptions(raw: unknown): ResolveResult {
       DEFAULTS.gates.mcpRequirements,
       "skill gate failing closed",
     ),
+    argumentRules: argumentRules.rules,
+    argumentRuleTargets: argumentRules.targets,
     readTargets,
     memoryMandatePattern: regexSourceOption(
       g,
@@ -945,6 +1009,12 @@ export function resolveOptions(raw: unknown): ResolveResult {
       "messages.mcpSkillFail",
       messagesProblems,
       DEFAULTS.messages.mcpSkillFail,
+    ),
+    argumentRuleFail: messageTemplateOption(
+      msg,
+      "messages.argumentRuleFail",
+      messagesProblems,
+      DEFAULTS.messages.argumentRuleFail,
     ),
     mcpSkillHints: mcpSkillHintsOption(
       msg,

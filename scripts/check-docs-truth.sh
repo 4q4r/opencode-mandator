@@ -6,8 +6,8 @@
 #
 #   T1 "v2.0.27" outside explicitly allowlisted, DATED historical mentions.
 #   T2 "7 groups" (covers "36 options in 7 groups") — the superseded option
-#      count. Current truth: 34 options in 8 groups; plan targets are labeled
-#      as targets (P0 36/8, P1 51/11, P2 51/11).
+#      count. Current truth: 36 options in 8 groups; plan targets are labeled
+#      as targets (P1 51/11; P2 51/11 — P0's 36/8 is delivered).
 #   T3 "background: true" as a dispatch policy claim — the background option
 #      is retired; subagents run in the background by platform default and the
 #      completion evidence is the terminal notification / exit result.

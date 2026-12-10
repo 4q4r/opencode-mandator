@@ -45,6 +45,18 @@
         "skill": "adb-mcp"
       }
     ],
+    "argumentRules": [
+      {
+        "tool": "cloakbrowser_cloak_launch",
+        "field": "humanize",
+        "equals": true
+      },
+      {
+        "tool": "cloakbrowser_cloak_launch",
+        "field": "human_preset",
+        "equals": "careful"
+      }
+    ],
     "readTargets": [
       {
         "key": "memory",
@@ -113,6 +125,7 @@
     "identicalLoopFail": "DENIED by dispatch-policy plugin: identical dispatch sent {n} times in this session — runaway-loop guard on identical (agent, prompt) pairs. This deny is final for identical resends: differentiate the briefs (per-perspective prompts) or escalate to the owner.",
     "chainCapFail": "DENIED by dispatch-policy plugin: this child-session continuation chain reached {n} continuations in one session (cap {cap}) — persistent-worker pumping of one child session is the anti-pattern the owner bans (2026-09-20; PR97/PR111). Start a FRESH agent instead and hand off state via a git branch + a structured brief. To continue once beyond the cap deliberately, add [chain-cap-override] <reason> to the continuation prompt, then re-run this exact call.",
     "mcpSkillFail": "DENIED by dispatch-policy plugin: MCP tool \"{tool}\" requires its skill first. Invoke `skill` with id \"{skill}\" — it defines the correct usage of this server's tools ({hint}) — then re-run this exact call.",
+    "argumentRuleFail": "DENIED by dispatch-policy plugin: tool \"{tool}\" requires {field}={expected} (owner mandate). Set the argument and re-run this exact call.",
     "mcpSkillHints": {
       "context7-mcp": "for context7: resolve-library-id before query-docs",
       "adb-mcp": "for adb-mcp: read the accessibility tree before tapping"

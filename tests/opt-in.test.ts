@@ -59,6 +59,17 @@ describe("opt-in — no options: the plugin is completely inert", () => {
     }
   })
 
+  test("CloakBrowser launch passes with arbitrary arguments (argumentRules empty — guard off)", async () => {
+    for (const input of [
+      {},
+      { humanize: false, human_preset: "sloppy" },
+      { humanize: true, human_preset: "careful" },
+    ]) {
+      const m = await runTool({ tool: "cloakbrowser_cloak_launch", sessionID: "sess-inert-args", input })
+      expect(m).toBeNull()
+    }
+  })
+
   test("context7 MCP tool passes (no MCP→skill gate)", async () => {
     const m = await runTool({ tool: "context7_resolve_library_id", sessionID: "sess-inert-mcp", input: {} })
     expect(m).toBeNull()
