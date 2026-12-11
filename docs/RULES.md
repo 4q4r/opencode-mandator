@@ -665,7 +665,7 @@ created and no write is attempted. A non-empty value is a file path; a leading `
 expanded with the same resolver as `paths.*`. The plugin appends **one line per deny**
 at the deny site — never a line for an allow, never a duplicate line for one deny. When
 `cache.ttl:"auto"` is active (prepend mode), the controller also appends exactly **one
-non-deny `ttl-decision` line per reached TTL decision point** (P1-7, schema below); a
+non-deny `ttl-decision` line per reached TTL decision point** (P1-7, schema in §7.2); a
 pinned `5m`/`1h` or `append` mode emits none.
 Rotation is an external operator concern: the file grows without bound by design and
 the plugin ships no rotation, retry, batching, or timer.
@@ -678,7 +678,7 @@ Fields (exactly these, in this order, one JSON object per line, newline-terminat
 | 2 | `sid` | string | Hook session id, or the stable placeholder `"unknown"` when absent |
 | 3 | `tool` | string | Tool name as seen by the gate |
 | 4 | `rule` | string | Stable rule id (table below) |
-| 5 | `detail` | object | `{}` except structure denies (`{"missing": [<canonical labels>]}`) and `ttl-decision` (controller record below) |
+| 5 | `detail` | object | `{}` except structure denies (`{"missing": [<canonical labels>]}`) and `ttl-decision` (controller record in §7.2) |
 | 6 | `pluginVersion` | string | `PLUGIN_VERSION` from `package.json` |
 | 7 | `monolithVersion` | string | `MONOLITH_VERSION` from `src/version.ts` |
 
@@ -718,3 +718,42 @@ Every deny return site emits exactly one rule id; a deny path with no event is a
 ```json
 {"ts":"2026-12-10T14:00:00.000Z","sid":"ses_abc","tool":"shell","rule":"skill-gate","detail":{},"pluginVersion":"0.1.0","monolithVersion":"2"}
 ```
+
+### 7.2 `ttl-decision` detail schema
+
+`tool` is `"cache"`; `detail` carries exactly these fields (all scalars or bounded
+records — no prompt, brief, monolith, file, or env text):
+
+| Field | Type | Value |
+| :-- | :-- | :-- |
+| `kind` | string | `provider-managed`, `warmup`, `long-gap-fallback`, `cap`, `switch`, or `stay` |
+| `ttlFrom` | string | Committed TTL before the decision (`"5m"` or `"1h"`) |
+| `ttlTo` | string | Resulting TTL, except for `cap` (see below); `stay` repeats `ttlFrom` |
+| `requests` | number | Requests observed for the session, including the request that opened the latest gap |
+| `gaps` | object \| null | `{count, lastMs, ewma, p50, p90}` over the session's gap history; `null` until at least one inter-request gap exists |
+| `prediction` | object \| null | `{remaining, reliable}`; `null` for `provider-managed`, `warmup`, and `long-gap-fallback` |
+| `costs` | object \| null | `{cost5m, cost1h, invalidation5m, invalidation1h}`; `null` for the same three non-predictive kinds |
+| `prices` | object | `{source, writePremium5m, writePremium1h, readDiscount, calibration}` (see below) |
+| `prefixInvalidation` | string \| number | `"UNKNOWN"` in production (zero invalidation cost); a number only when a measured factor is injected through the controller seam |
+
+Decision-specific semantics:
+
+- `cap`: the candidate TTL was refused because `maxSwitches` is exhausted. `ttlTo` is the
+  **refused candidate**; the committed TTL is unchanged and equals `ttlFrom`. A `stay`
+  event has `ttlTo === ttlFrom`.
+- `switch`: the committed TTL changed from `ttlFrom` to `ttlTo` and consumed one switch.
+- `long-gap-fallback`: a `1h` session whose latest gap reached 3600000 ms returns to `5m`
+  without consuming a switch.
+- `gaps:null` means no gap has been observed yet; `prediction:null` / `costs:null` mean the
+  decision short-circuited before the predictive step.
+
+`prices` describes the cost inputs, not a claim that billed ratios priced the decision:
+
+- `source:"billed"` means the last cumulative usage snapshot carried any nonzero billed
+  cost or token count; `source:"constants"` means no such observation was available.
+- `writePremium5m`, `writePremium1h`, and `readDiscount` are always the configured
+  `cache.auto.*` assumptions — even when `source:"billed"`.
+- `calibration` is diagnostic only: when `source:"billed"` and tokens are nonzero it is the
+  observed session-average cost per token (`cost / totalTokens`), otherwise `"UNKNOWN"`.
+  No decision consumes it; the three ratios above remain assumptions until the billed
+  cache-write/read ratios can be isolated.

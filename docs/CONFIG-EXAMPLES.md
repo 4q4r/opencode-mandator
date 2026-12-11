@@ -107,7 +107,7 @@ Notes:
 - `primer.mode: "default"` + a configured `primer.text` is effective post-flip: the
   default mode injects the configured text (there is no shipped primer anymore).
 - Every unspecified key would stay at its built-in default — which is OFF; that is
-  why the canonical setup spells out all 46 values. The `monolith` / `cache` /
+  why the canonical setup spells out all 51 values. The `monolith` / `cache` /
   `profiles` values shown are the A0 defaults: `append` keeps the legacy primer path,
   so the canonical setup's live behavior is unchanged until the monolith is enabled.
 - `gates.argumentRules` locks exact tool arguments with strict equality (no coercion,
