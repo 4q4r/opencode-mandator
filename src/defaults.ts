@@ -163,7 +163,17 @@ export const DEFAULTS = deepFreeze({
     position: "append", // "append" = legacy primer only; "prepend" = common-card monolith
   },
   cache: {
-    ttl: "5m", // ephemeral cache-hint TTL for the prepended monolith part
+    ttl: "5m", // ephemeral cache-hint TTL for the prepended monolith part; "auto" = P1-7 controller
+    // P1-7: options for the deterministic per-session controller. They are read ONLY when
+    // cache.ttl === "auto"; a pinned 5m/1h bypasses the controller. The fixed boundaries,
+    // EWMA alpha, horizon, and hysteresis are code constants in src/adaptive-ttl.ts.
+    auto: {
+      minRequests: 3, // ... warming up until this many requests were observed
+      maxSwitches: 2, // optimization switches per session (long-gap fallback is uncapped)
+      writePremium5m: 1.25, // cache-write price / base input price (5m entry)
+      writePremium1h: 2.0, // cache-write price / base input price (1h entry)
+      readDiscount: 0.1, // cache-read price / base input price
+    },
   },
   audit: {
     path: "", // "" = deny audit logging off (no file, no write attempt)

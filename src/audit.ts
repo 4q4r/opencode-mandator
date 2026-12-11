@@ -17,7 +17,9 @@
 import fs from "node:fs"
 
 // Stable documented rule ids (docs/RULES.md §7). One id per deny class; ids are
-// implementation constants, never user-facing message text.
+// implementation constants, never user-facing message text. `ttlDecision` (PR-11) is
+// the one NON-deny event: the adaptive-TTL controller records one decision per reached
+// return point. Its `tool` is "cache" and its detail schema is documented in §7.
 export const AUDIT_RULES = {
   configError: "config-error", // any CONFIG-ERROR deny (invalid options fail a guard closed)
   argumentRule: "argument-rule", // gates.argumentRules equality lock
@@ -33,6 +35,7 @@ export const AUDIT_RULES = {
   chainCap: "chain-cap", // continuation-chain cap
   memoryOutside: "memory-outside", // Memory block path outside the configured tree
   memoryOverwrite: "memory-overwrite", // whole-file write over an existing memory file
+  ttlDecision: "ttl-decision", // adaptive cache-TTL decision (non-deny, tool "cache")
 } as const
 
 export type AuditRule = (typeof AUDIT_RULES)[keyof typeof AUDIT_RULES]

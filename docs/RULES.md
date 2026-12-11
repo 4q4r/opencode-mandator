@@ -312,7 +312,7 @@ VALID and make the plugin completely INERT — no gates, no denies, no primer in
 no description hint, no config problems. Enforcement exists ONLY via explicit
 configuration. The canonical owner setup (the pre-flip defaults plus the post-flip
 deltas — currently `patch` added to the gated tool set and the dead background option
-retired: all 46 option values including the message templates, the COMPLIANCE_WARNING
+retired: all 51 option values including the message templates, the COMPLIANCE_WARNING
 trailer, the PRIMER text, and the A0 monolith defaults) lives in
 [`tests/fixtures/mandator-setup.json`](../tests/fixtures/mandator-setup.json)
 — the controller lands it into the global `opencode.json` after merge.
@@ -386,21 +386,23 @@ back to the hardcoded generic line (§3).
   `scripts/probe-options.sh` for the end-to-end options probe (activation-class
   evidence). Live install untouched.
 
-### 6.2 Option table (46 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
+### 6.2 Option table (51 options; "Canonical value" = the owner setup in `tests/fixtures/mandator-setup.json`)
 
 The **built-in default is empty/off for every option** (§6.0). The "Canonical value"
 column shows the owner setup carried by the fixture — the values this documentation's
 behavior tables describe. Any of them can be overridden per install.
 
-Count truth: the CURRENT authoritative count is **46 options in 12 groups** — owned by
-the fixture and asserted by `tests/setup-parity.test.ts` (12 groups / 46 option values,
-counting the six `profiles.*` leaves through their two sections). P1-1 (PR-7) added the
+Count truth: the CURRENT authoritative count is **51 options in 12 groups** — owned by
+the fixture and asserted by `tests/setup-parity.test.ts` (12 groups / 51 option values,
+counting the six `profiles.*` leaves through their two sections and the five
+`cache.auto.*` leaves through the `cache` section). P1-1 (PR-7) added the
 eight `profiles` / `monolith` / `cache` options in this table; P1-2 (PR-8) added
-`gates.leafDispatch` (row 11c); PR-10 added `audit.path` (row 45). The table's ordinals
-run 1–45 with the historical holes (rows 3 and 24) plus the `11b` / `11c` / `32b` rows
-added with their options; count the rows, not the ordinals. Plan **targets** (explicitly
-not current state): P1 **51 in 12**; P2 **51 in 12**. The historical
-36-options-in-7-groups and 36-options-in-8-groups figures are superseded.
+`gates.leafDispatch` (row 11c); PR-10 added `audit.path` (row 45); P1-7 (PR-11) added
+the five `cache.auto.*` leaves (rows 44a–44e). The table's ordinals run 1–45 with the
+historical holes (rows 3 and 24) plus the `11b` / `11c` / `32b` / `44a`–`44e` rows added
+with their options; count the rows, not the ordinals. Plan **targets** (explicitly not
+current state): P2 **51 in 12**. The historical 36-options-in-7-groups and
+36-options-in-8-groups figures are superseded.
 
 | :-- | Option | Type | Canonical value (fixture) | Effect when overridden |
 | :-- | :-- | :-- | :-- | :-- |
@@ -448,7 +450,12 @@ not current state): P1 **51 in 12**; P2 **51 in 12**. The historical
 | 41 | `profiles.subagent.baseSkills` | `string[]` | `[]` | Extra leaf skill bodies (after the mandatory/orchestrator filter); an unreadable/invalid id degrades the leaf profile to the common card + trailing problem |
 | 42 | `profiles.subagent.memoryFromBrief` | `boolean` | `true` | Parses the brief's optional `Memory` block: `~/...` or memory-tree path lines are read and appended; inline excerpts pass through; traversal/outside-tree denies; `false` ignores the block entirely (no reads, no validation) |
 | 43 | `monolith.position` | `"append" \| "prepend"` | `"append"` | `append` = legacy `primer.text` push only, no common card, no cache field (A0, byte-identical to pre-PR-7). `prepend` = exactly one assembled text part unshifted at `event.system[0]` (A1/A2), `primer.text` suppressed, `cache:{type:"ephemeral",ttl:CFG.cache.ttl}`. Invalid ⇒ `"append"` + problem |
-| 44 | `cache.ttl` | `"5m" \| "1h"` | `"5m"` | The ephemeral cache TTL on the prepended monolith part only; config-problem parts never carry a cache field. Invalid ⇒ `"5m"` + problem |
+| 44 | `cache.ttl` | `"5m" \| "1h" \| "auto"` | `"5m"` | The ephemeral cache TTL on the prepended monolith part only; config-problem parts never carry a cache field. `"auto"` selects the per-session controller (§6.5) and the wire hint stays exactly `"5m"`/`"1h"`; a pinned value bypasses the controller. Invalid ⇒ `"5m"` + problem |
+| 44a | `cache.auto.minRequests` | `number` (integer ≥ 1) | `3` | P1-7 warm-up threshold: no decision before this many requests; also the minimum gap history for a reliable prediction. Read only when `cache.ttl:"auto"`; invalid ⇒ default + cache problem (warn-class) |
+| 44b | `cache.auto.maxSwitches` | `number` (integer ≥ 0) | `2` | Cap on optimization switches per session; the `1h → 5m` long-gap fallback is always allowed, logged, and never increments it. Invalid ⇒ default + problem |
+| 44c | `cache.auto.writePremium5m` | `number > 0` | `1.25` | Assumed cache-write price / base input price for a 5m entry (predictive + ski-rental cost model). Invalid ⇒ default + problem |
+| 44d | `cache.auto.writePremium1h` | `number > 0` | `2.0` | Assumed cache-write price / base input price for a 1h entry. Invalid ⇒ default + problem |
+| 44e | `cache.auto.readDiscount` | `number ≥ 0` | `0.1` | Assumed cache-read price / base input price. Invalid ⇒ default + problem |
 | 45 | `audit.path` | `string` (path, `~` ok) | `""` | P1-4: non-empty appends ONE JSONL line per deny (schema/rule ids: §7); `""` (the built-in default AND the canonical value) = audit off — no logger, no write attempt. A leading `~` uses the same resolver as `paths.*`. Invalid type ⇒ problem + effective off (never fails enforcement). Rotation is external; the plugin ships none |
 
 ### 6.3 Validation and failure semantics (owner rulings 2026-11-07 — hybrid)
@@ -513,6 +520,11 @@ not current state): P1 **51 in 12**; P2 **51 in 12**. The historical
   `profiles.subagent.*` are the same class as top-level unknown keys: warn + ignore,
   known sibling keys stay effective, and the profile is NOT degraded. `append` mode reads
   no artifact at all, so a broken `gate-card/` cannot affect A0.
+- **Cache.auto leaves fail SOFT (P1-7)**: a non-object `cache.auto` group uses all
+  five defaults; each invalid leaf falls back to its default with a problem naming
+  `cache.auto.<leaf>`; unknown `cache.auto.*` keys warn + ignore. These are
+  presentation-class — never a deny, never a guard break. A pinned `cache.ttl` makes
+  the leaves inert (they are read only for `"auto"`).
 - **Audit logging fails open (P1-4)**: `audit.path` is warn-class. An invalid type
   records a problem and keeps the effective default `""` (off); a write failure is
   swallowed by the fire-and-forget append. The audit can never deny, never weakens a
@@ -613,8 +625,19 @@ Assembly rules:
   key only warns and does not degrade. Content is never invented and never silently
   skipped.
 - The `cache` hint is the OpenCode system-part field
-  `{type:"ephemeral", ttl}`; `cache.ttl` accepts `"5m"` (default) or `"1h"`.
+  `{type:"ephemeral", ttl}`; `cache.ttl` accepts `"5m"` (default), `"1h"`, or `"auto"`.
   Config-problem parts are unsynced (no `cache`) and always come after the monolith.
+- **Adaptive TTL (P1-7, `cache.ttl:"auto"`, prepend only)**: the hint TTL is the
+  controller's committed per-session value and is always exactly `"5m"` or `"1h"`. The
+  request path records `now - lastTs`; the `session.usage.updated` path diffs the host's
+  cumulative usage totals, then applies provider-managed → warm-up → long-gap fallback →
+  predictive (EWMA/p50/p90, horizon 5, 10% hysteresis) → bounded ski-rental → cap. A
+  committed `1h` is sticky while the prediction is unreliable; only a reliable prediction
+  may downgrade it to `5m` (the long-gap fallback remains the non-predictive exit). Each
+  reached decision point emits exactly one non-deny `ttl-decision` audit event (§7); the
+  controller never mutates `event.system`, the monolith strings, or their order. A pinned
+  `5m`/`1h` or `append` mode bypasses the controller entirely. `prefix_invalidation`
+  stays `[UNKNOWN]` (zero cost) until a measured factor is injected.
 - **Leaf monolith (P1-2)**: assembled once at setup only when
   `monolith.position:"prepend"`, `profiles.subagent.card` and `gates.leafDispatch` are
   all true; the context hook selects it per session via the same identification helper
@@ -637,12 +660,15 @@ Assembly rules:
   request id, quota, task text, config problems) is ever placed inside the cached
   monolith text; the artifacts are a closed vocabulary verified by tests.
 
-## 7. Optional deny audit log (P1-4)
+## 7. Optional audit log (P1-4): denies + TTL decisions
 
-`audit.path` turns on a structured JSONL deny log. The default `""` = off: no logger is
+`audit.path` turns on a structured JSONL audit log. The default `""` = off: no logger is
 created and no write is attempted. A non-empty value is a file path; a leading `~` is
 expanded with the same resolver as `paths.*`. The plugin appends **one line per deny**
-at the deny site — never a line for an allow, never a duplicate line for one deny.
+at the deny site — never a line for an allow, never a duplicate line for one deny. When
+`cache.ttl:"auto"` is active (prepend mode), the controller also appends exactly **one
+non-deny `ttl-decision` line per reached TTL decision point** (P1-7, schema in §7.2); a
+pinned `5m`/`1h` or `append` mode emits none.
 Rotation is an external operator concern: the file grows without bound by design and
 the plugin ships no rotation, retry, batching, or timer.
 
@@ -654,7 +680,7 @@ Fields (exactly these, in this order, one JSON object per line, newline-terminat
 | 2 | `sid` | string | Hook session id, or the stable placeholder `"unknown"` when absent |
 | 3 | `tool` | string | Tool name as seen by the gate |
 | 4 | `rule` | string | Stable rule id (table below) |
-| 5 | `detail` | object | `{}` except structure denies: `{"missing": [<canonical labels>]}` (missing keys only) |
+| 5 | `detail` | object | `{}` except structure denies (`{"missing": [<canonical labels>]}`) and `ttl-decision` (controller record in §7.2) |
 | 6 | `pluginVersion` | string | `PLUGIN_VERSION` from `package.json` |
 | 7 | `monolithVersion` | string | `MONOLITH_VERSION` from `src/version.ts` |
 
@@ -686,6 +712,7 @@ closed.
 | 12 | `chain-cap` | Continuation-chain cap |
 | 13 | `memory-outside` | Memory block path outside the configured tree |
 | 14 | `memory-overwrite` | Whole-file write over an existing memory file |
+| 15 | `ttl-decision` | Non-deny (cache): one event per reached TTL decision point (`warmup`, `provider-managed`, `stay`, `switch`, `cap`, `long-gap-fallback`); `tool` is `"cache"` |
 
 Every deny return site emits exactly one rule id; a deny path with no event is a defect
 (covered by `tests/audit-log.test.ts`). Example line:
@@ -693,3 +720,42 @@ Every deny return site emits exactly one rule id; a deny path with no event is a
 ```json
 {"ts":"2026-12-10T14:00:00.000Z","sid":"ses_abc","tool":"shell","rule":"skill-gate","detail":{},"pluginVersion":"0.1.0","monolithVersion":"2"}
 ```
+
+### 7.2 `ttl-decision` detail schema
+
+`tool` is `"cache"`; `detail` carries exactly these fields (all scalars or bounded
+records — no prompt, brief, monolith, file, or env text):
+
+| Field | Type | Value |
+| :-- | :-- | :-- |
+| `kind` | string | `provider-managed`, `warmup`, `long-gap-fallback`, `cap`, `switch`, or `stay` |
+| `ttlFrom` | string | Committed TTL before the decision (`"5m"` or `"1h"`) |
+| `ttlTo` | string | Resulting TTL, except for `cap` (see below); `stay` repeats `ttlFrom` |
+| `requests` | number | Requests observed for the session, including the request that opened the latest gap |
+| `gaps` | object \| null | `{count, lastMs, ewma, p50, p90}` over the session's gap history; `null` until at least one inter-request gap exists |
+| `prediction` | object \| null | `{remaining, reliable}`; `null` for `provider-managed`, `warmup`, and `long-gap-fallback` |
+| `costs` | object \| null | `{cost5m, cost1h, invalidation5m, invalidation1h}`; `null` for the same three non-predictive kinds |
+| `prices` | object | `{source, writePremium5m, writePremium1h, readDiscount, calibration}` (see below) |
+| `prefixInvalidation` | string \| number | `"UNKNOWN"` in production (zero invalidation cost); a number only when a measured factor is injected through the controller seam |
+
+Decision-specific semantics:
+
+- `cap`: the candidate TTL was refused because `maxSwitches` is exhausted. `ttlTo` is the
+  **refused candidate**; the committed TTL is unchanged and equals `ttlFrom`. A `stay`
+  event has `ttlTo === ttlFrom`.
+- `switch`: the committed TTL changed from `ttlFrom` to `ttlTo` and consumed one switch.
+- `long-gap-fallback`: a `1h` session whose latest gap reached 3600000 ms returns to `5m`
+  without consuming a switch.
+- `gaps:null` means no gap has been observed yet; `prediction:null` / `costs:null` mean the
+  decision short-circuited before the predictive step.
+
+`prices` describes the cost inputs, not a claim that billed ratios priced the decision:
+
+- `source:"billed"` means the last cumulative usage snapshot carried any nonzero billed
+  cost or token count; `source:"constants"` means no such observation was available.
+- `writePremium5m`, `writePremium1h`, and `readDiscount` are always the configured
+  `cache.auto.*` assumptions — even when `source:"billed"`.
+- `calibration` is diagnostic only: when `source:"billed"` and tokens are nonzero it is the
+  observed session-average cost per token (`cost / totalTokens`), otherwise `"UNKNOWN"`.
+  No decision consumes it; the three ratios above remain assumptions until the billed
+  cache-write/read ratios can be isolated.
