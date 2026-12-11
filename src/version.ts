@@ -25,4 +25,4 @@ if (typeof pkg.version !== "string" || pkg.version === "") {
 
 export const PLUGIN_VERSION: string = pkg.version
 export const MONOLITH_VERSION = "2"
-export const MONOLITH_SHA256 = "10ae9225cd48d8eac181d8896ffb55d6f62b9aedad9a75c71b7caf4a59ad4f0a"
+export const MONOLITH_SHA256 = "1218ba27fc5fde5b088bd322856b2bd847d4374b61130f518099695c21cbfe40"

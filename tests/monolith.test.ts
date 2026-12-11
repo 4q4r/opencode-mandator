@@ -142,7 +142,7 @@ const A2_OPTIONS = {
 describe("frozen v2 monolith artifacts", () => {
   const ARTIFACTS = [
     { name: "common-card", file: CARD_FILE, chars: 1705, lines: 10, sha: "6e5b94d4f1e4c167d1c7f1f611ed7521374088ff6c6c7da3a4d29a5e9d904fe1" },
-    { name: "orchestrator-profile", file: ORCH_FILE, chars: 728, lines: 4, sha: "de4971449706e155a81bc7a5b62c898d264974bf1c7cddb23c11464ec9d8d2c7" },
+    { name: "orchestrator-profile", file: ORCH_FILE, chars: 1685, lines: 8, sha: "d82d9392091e45e8798af185b9a60cfff80f4a3a536da163e22f4e8f271156f3" },
     { name: "leaf-profile", file: LEAF_FILE, chars: 598, lines: 4, sha: "b6879fa0a05f80d2607c3bf01251da4af30a9e9b61cd13a263028d6c45a6b01f" },
     { name: "brief-template", file: TEMPLATE_FILE, chars: 993, lines: 8, sha: "a8138f9a78758f588cd6d0eb0acae818a4a614065fa44a30d40a5a98b9d8ca18" },
   ] as const

@@ -115,7 +115,7 @@ action is claimed; the statuses below are recorded facts.
 | :-- | :-- | :-- |
 | Native policy for `subagent:general` (D10) | Owner-owned / open | No native policy adopted; the plugin-side forbidden-agent check remains the current mechanism |
 | `@opencode/plugin` alignment (R4/D11) | Shipped in-repo: lockfile 2.3.2, manifest stays `"latest"` | PR-14 / #32, `0284c5c`; `bun.lock` pins `@opencode/plugin@2.3.2` (family coherent) |
-| Global `AGENTS.md` corrections + split (R1) | Owner action pending | PR-13 is an owner action outside this repository; no repository PR exists |
+| Global `AGENTS.md` corrections + split (R1) | Repository side lands in `docs/AGENTS-SPLIT.md`; live-file edit remains owner-owned | Appendix K mapping + docs test in PR-13; the live `~/.config/opencode/AGENTS.md` edit is applied by the owner after merge (checklist in the document) |
 | Stale `instructions: ["rules/*.md"]` cleanup (P0-5) | Owner action pending | Part of the owner-owned global config cleanup list |
 
 ## P2-5 — storage/alias readers (contract note, 2026-12-11)
