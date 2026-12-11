@@ -144,9 +144,11 @@ Recording rules (what counts as compliance):
 
 Wave 1 shipped three deterministic layers (6.1, 6.6, 6.7); wave 2 shipped the
 identical-dispatch circuit breaker (6.4) and wave 3 the continuation-chain cap (6.3,
-Variant A), both on 2026-10-25. The remaining analyst proposals are tracked in
-[`docs/BACKLOG.md`](BACKLOG.md) (6.2 audit log, 6.5 shell guards — the pkill/killall slice
-moved to native `opencode.json` V2 permission rules, owner decision 2026-10-25).
+Variant A), both on 2026-10-25. The final two shipped later — 6.2 as the optional
+`audit.path` log (PR-10) and 6.5 as the two fixed shell guards `push-main` /
+`secret-display` (PR-15; the pkill/killall slice moved to native `opencode.json` V2
+permission rules, owner decision 2026-10-25). [`docs/BACKLOG.md`](BACKLOG.md) records the
+shipped status and the audit-only remainder.
 
 **Memory-mandate keyword (6.1).** A fresh dispatch brief (`sessionID` absent) must contain a
 memory-reading mandate — keyword presence, case-insensitive:
