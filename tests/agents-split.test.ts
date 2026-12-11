@@ -138,19 +138,31 @@ const SHARED_ONLY = [
 
 type Row = { source: string; destination: string; note: string }
 
-// Sentence-ish units for the no-duplication guard: split on line breaks, periods,
-// and semicolons, strip list numbering and card tags, and ignore fragments shorter
-// than four words (they are too generic to identify a duplicated rule).
+// Strip list numbering and bracketed card tags from the start of a line. This
+// must happen BEFORE splitting on sentence punctuation: the period in "1." and
+// the tag in "1. [runtime] X." would otherwise split the prefix off mid-line and
+// leave the tag glued to the sentence, so the same rule would normalize
+// differently in a tagless card.
+function stripLead(line: string): string {
+  let out = line
+  let previous = ""
+  while (out !== previous) {
+    previous = out
+    out = out.replace(/^\s*\d+[.)]\s*/, "").replace(/^(?:\[[^\]]+\]\s*)+/, "")
+  }
+  return out
+}
+
+// Sentence-ish units for the no-duplication guard: strip list numbering and card
+// tags first, then split on line breaks, periods, and semicolons, and ignore
+// fragments shorter than four words (they are too generic to identify a
+// duplicated rule).
 function sentences(text: string): string[] {
   return text
-    .split(/\n|(?<=[.;])\s+/)
-    .map((sentence) =>
-      sentence
-        .toLowerCase()
-        .replace(/^\d+\.\s*(?:\[[^\]]+\]\s*)?/, "")
-        .replace(/\s+/g, " ")
-        .trim(),
-    )
+    .split("\n")
+    .map(stripLead)
+    .flatMap((line) => line.split(/(?<=[.;])\s+/))
+    .map((sentence) => sentence.toLowerCase().replace(/\s+/g, " ").trim())
     .filter((sentence) => sentence.split(" ").length >= 4)
 }
 
@@ -247,6 +259,15 @@ describe("orchestrator card coverage", () => {
     const shared = new Set(sentences(CARD))
     const duplicated = sentences(ORCH).filter((sentence) => shared.has(sentence))
     expect(duplicated, `duplicated shared sentence(s): ${duplicated.join(" | ")}`).toEqual([])
+  })
+
+  test("the normalizer equates numbered, tagged, and plain forms", () => {
+    const tagged = sentences("1. [runtime] This is a shared rule.")
+    const plain = sentences("This is a shared rule.")
+    expect(tagged).toEqual(["this is a shared rule."])
+    expect(plain).toEqual(tagged)
+    const shared = new Set(plain)
+    expect(tagged.filter((unit) => shared.has(unit))).toEqual(["this is a shared rule."])
   })
 
   test("the shared card carries R7; the orchestrator card does not duplicate it", () => {
