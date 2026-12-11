@@ -140,7 +140,7 @@ opencode-mandator/
 ├── src/
 │   ├── dispatch-policy.ts        # the plugin — enforcement hooks, PRIMER, deny messages (single source of truth)
 │   ├── defaults.ts               # the EMPTY defaults — the all-off config; unconfigured = completely inert (opt-in)
-│   ├── config.ts                 # options resolver — 46 options in 12 groups, hybrid failure semantics
+│   ├── config.ts                 # options resolver — 51 options in 12 groups, hybrid failure semantics
 │   ├── audit.ts                  # optional JSONL deny audit — stable rule ids, fail-open append (P1-4)
 │   └── version.ts                # PLUGIN_VERSION (from package.json), MONOLITH_VERSION, MONOLITH_SHA256
 ├── gate-card/                    # frozen monolith v2 artifacts (LF, trailing LF) — common card, profile blocks, brief template
@@ -190,7 +190,7 @@ file-discovered plugins carry no options:
 {
   "plugins": [
     { "package": "~/projects/opencode-mandator/plugin-package",
-      "options": { /* 46 options in 12 groups — see below */ } }
+      "options": { /* 51 options in 12 groups — see below */ } }
   ]
 }
 ```
@@ -219,20 +219,21 @@ file-discovered plugins carry no options:
 - **Option changes are picked up live; module changes depend on the case** — see the
   four-case restart matrix in [Quick Start → Restart](#3-restart); `opencode service
   restart` is the deterministic catch-all, not the only apply path for option edits.
-- **Option counts** — current authoritative: **46 options in 12 groups**
+- **Option counts** — current authoritative: **51 options in 12 groups**
   (`tests/fixtures/mandator-setup.json` + `tests/setup-parity.test.ts`, which asserts
-  12 groups / 46 option values; P0-8 added `gates.argumentRules` +
+  12 groups / 51 option values; P0-8 added `gates.argumentRules` +
   `messages.argumentRuleFail`, P1-1 added the eight `profiles` / `monolith` /
-  `cache` options, P1-2 added `gates.leafDispatch`, and PR-10 added `audit.path`).
-  Plan **targets** (not current state): P1 **51 in 12**;
-  P2 **51 in 12**. The historical 36-options-in-7-groups and 36-options-in-8-groups
-  figures are superseded — do not reintroduce them.
+  `cache` options, P1-2 added `gates.leafDispatch`, PR-10 added `audit.path`, and
+  P1-7/PR-11 added the five `cache.auto.*` leaves).
+  Plan **target** (not current state): P2 **51 in 12**. The historical
+  36-options-in-7-groups, 36-options-in-8-groups, and 46-option figures are
+  superseded — do not reintroduce them.
 
 ## 🚀 Quick Start
 
 ### 1. Test & install
 
-Run the suite first: `bun install && bun test` — all seven suites must be green.
+Run the suite first: `bun install && bun test` — all eight suites must be green.
 Then install (atomic, symlink-first): `./install.sh` — or force a byte-copy with
 `./install.sh --copy`.
 
@@ -343,8 +344,8 @@ unchanged.
 
 ## ✅ Testing
 
-`bun test` runs seven suites against the real `@opencode/plugin` `Plugin.define` wrapper
-with a mock ctx (262 tests, all green):
+`bun test` runs eight suites against the real `@opencode/plugin` `Plugin.define` wrapper
+with a mock ctx (286 tests, all green):
 
 - `tests/dispatch-policy.test.ts` — the wave3-a2 probe suite ported 1:1
   (same events, sessions, and state-mutation order) — gated sets, deny messages, partial
@@ -368,6 +369,11 @@ with a mock ctx (262 tests, all green):
   well-typed line per deny, allow paths write nothing, redaction, fail-open on an
   unwritable path, structure `detail.missing`, `read-gate` vs `skill-gate` ids, and an
   invalid `audit.path` effective off.
+- `tests/adaptive-ttl.test.ts` — P1-7 adaptive cache TTL: `cache.ttl:"auto"` + the
+  five leaves, auto-hint wire shape, pinned/append bypass, predictive and ski-rental
+  decisions, long-gap fallback, switch cap, billed calibration, provider-managed
+  sessions, prefix-invalidation seam, prefix immutability, session isolation, and the
+  one-event-per-decision audit contract.
 
 Live probes (runtime facts bun cannot see; not part of `bun test`):
 `scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, and

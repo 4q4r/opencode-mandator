@@ -299,6 +299,49 @@ The rollout copy of this block (with `"ttl": "5m"`) is tracked in
 `profiles.subagent.*` values are validated but inert until P1-2 — the leaf block is
 never injected in this release.
 
+### A2-auto — per-chat adaptive TTL (P1-7)
+
+**What changes:** `cache.ttl:"auto"` (prepend mode only) replaces the pinned hint with
+the deterministic per-session controller. It predicts the next-gap distribution from the
+session's own request history (EWMA α 0.4 + p50/p90, 5-request horizon), compares the
+expected 5m vs 1h cost with a 10% hysteresis margin, and falls back to bounded
+ski-rental while the prediction is unreliable. Fixed constants (300000/3600000 ms, α,
+horizon, hysteresis) are code constants, not options; the five `cache.auto.*` leaves
+are configurable. The wire hint is always exactly `"5m"` or `"1h"` — never `"auto"` —
+and the controller never mutates the cached prefix; every decision goes to the optional
+audit log as one `ttl-decision` line. A pinned `"5m"`/`"1h"`, or `append` mode, bypasses
+the controller entirely (no subscription, no state, no events). Prefix invalidation
+stays `[UNKNOWN]` and contributes zero cost until a measured factor exists.
+
+```jsonc
+// ~/.config/opencode/opencode.jsonc — A2-auto (prepend + controller)
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    {
+      "package": "~/.local/share/opencode-mandator/plugin-package",
+      "options": {
+        // … the canonical setup (fixture) with these overrides:
+        "monolith": { "position": "prepend" },
+        "cache": {
+          "ttl": "auto",
+          "auto": {
+            "minRequests": 3,
+            "maxSwitches": 2,
+            "writePremium5m": 1.25,
+            "writePremium1h": 2.0,
+            "readDiscount": 0.1
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+**Rollout gate:** do not enable `"auto"` live until the A2-auto vs A2-5m sub-comparison
+passes (PLAN §4.7/Appendix J); `main` A/B arms keep pinned `"5m"`/`"1h"`.
+
 ## 5. Deny audit log (P1-4)
 
 **What changes:** every deny is appended to a JSONL file. The default is `""` = off — no

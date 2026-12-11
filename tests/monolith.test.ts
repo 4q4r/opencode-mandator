@@ -539,7 +539,11 @@ describe("cache.ttl and resolver semantics", () => {
     const { resolved, problems } = resolveOptions({})
     expect(problems).toEqual([])
     expect(resolved.monolith).toEqual({ position: "append", problems: [] })
-    expect(resolved.cache).toEqual({ ttl: "5m", problems: [] })
+    expect(resolved.cache).toEqual({
+      ttl: "5m",
+      auto: { minRequests: 3, maxSwitches: 2, writePremium5m: 1.25, writePremium1h: 2.0, readDiscount: 0.1 },
+      problems: [],
+    })
     expect(resolved.profiles).toEqual({
       orchestrator: { card: false, skills: false, memory: false },
       subagent: { card: false, baseSkills: [], memoryFromBrief: true },

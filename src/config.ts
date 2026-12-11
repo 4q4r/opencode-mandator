@@ -138,8 +138,17 @@ export type ResolvedConfig = {
     problems: string[] // invalid position ⇒ fallback "append" + warning
   }
   cache: {
-    ttl: "5m" | "1h" // ephemeral cache-hint TTL on the prepended monolith part
-    problems: string[] // invalid TTL ⇒ fallback "5m" + warning
+    ttl: "5m" | "1h" | "auto" // ephemeral cache-hint TTL on the prepended monolith part
+    // P1-7: controller thresholds, read ONLY when ttl === "auto". A pinned 5m/1h bypasses
+    // the controller entirely. Invalid leaves fall back to DEFAULTS + a cache problem.
+    auto: {
+      minRequests: number
+      maxSwitches: number
+      writePremium5m: number
+      writePremium1h: number
+      readDiscount: number
+    }
+    problems: string[] // invalid TTL/leaf ⇒ fallback + warning (warn-class)
   }
   // P1-4 (PR-10): optional structured deny audit. Warn-class like the presentation
   // groups: an invalid value keeps the audit OFF (the effective default "") and records
@@ -183,9 +192,10 @@ export type ResolvedConfig = {
 
 export type ResolveResult = { resolved: ResolvedConfig; problems: string[] }
 
-// Groups recognized by the taxonomy (DEFAULTS) — all wired as of PR-10 (46 options in
+// Groups recognized by the taxonomy (DEFAULTS) — all wired as of PR-11 (51 options in
 // 12 groups; P0-8 closed at 36/8, PR-7 added monolith/cache/profiles with 8 options,
-// PR-8 added gates.leafDispatch, PR-10 added audit.path).
+// PR-8 added gates.leafDispatch, PR-10 added audit.path, PR-11 added the five
+// cache.auto leaves).
 const KNOWN_GROUPS = [
   "dispatch",
   "skills",
@@ -218,7 +228,7 @@ const GROUP_KEYS: Record<string, string[]> = {
   paths: ["memoryIndex", "memoryTree"],
   profiles: ["orchestrator", "subagent"],
   monolith: ["position"],
-  cache: ["ttl"],
+  cache: ["ttl", "auto"],
   audit: ["path"],
   messages: [
     "complianceWarning",
@@ -240,7 +250,11 @@ const GROUP_KEYS: Record<string, string[]> = {
 
 // P1-1: closed value sets for the monolith/cache knobs (presentation-class options).
 const MONOLITH_POSITIONS = ["prepend", "append"] as const
-const CACHE_TTLS = ["5m", "1h"] as const
+const CACHE_TTLS = ["5m", "1h", "auto"] as const
+// P1-7: the five cache.auto leaves, validated individually (warn-class). The fixed
+// boundaries (300000/3600000 ms), EWMA alpha 0.4, horizon 5, and hysteresis 0.10 are
+// code constants in src/adaptive-ttl.ts — deliberately not options.
+const CACHE_AUTO_KEYS = ["minRequests", "maxSwitches", "writePremium5m", "writePremium1h", "readDiscount"] as const
 
 // Per-template {var} sets (Phase 3): exactly the placeholders each deny builder
 // substitutes (design §A "messages" — vars map 1:1 to today's interpolations). A
@@ -613,6 +627,24 @@ function positiveIntOption(
   if (v === null) return null
   if (typeof v === "number" && Number.isInteger(v) && v >= 1) return v
   problems.push(`${path} must be a positive integer or null (got ${fmtGot(v)}); ${consequence}`)
+  return fallback
+}
+
+// numberOption (P1-7): a validated numeric cache.auto leaf. An invalid value falls back
+// to the built-in default and records a cache problem — warn-class, never a deny.
+function numberOption(
+  raw: Record<string, unknown>,
+  path: string,
+  problems: string[],
+  fallback: number,
+  valid: (v: number) => boolean,
+  expected: string,
+  consequence: string,
+): number {
+  const v = raw[keyOf(path)]
+  if (v === undefined) return fallback
+  if (typeof v === "number" && Number.isFinite(v) && valid(v)) return v
+  problems.push(`${path} must be ${expected} (got ${fmtGot(v)}); ${consequence}`)
   return fallback
 }
 
@@ -1120,6 +1152,21 @@ export function resolveOptions(raw: unknown): ResolveResult {
   }
   const ca = cacheOK && isPlainObject(cacheRaw) ? cacheRaw : {}
   if (cacheOK && "cache" in o) scanUnknownKeys("cache", ca, problems)
+  const autoRaw = ca.auto
+  const autoOK = !("auto" in ca) || isPlainObject(autoRaw)
+  if ("auto" in ca && !autoOK) {
+    cacheProblems.push(
+      `cache.auto must be a plain object (got ${fmtGot(autoRaw)}); cache.auto using its defaults (cache warning)`,
+    )
+  }
+  const aa = autoOK && isPlainObject(autoRaw) ? autoRaw : {}
+  if (autoOK && "auto" in ca) {
+    for (const key of Object.keys(aa)) {
+      if (!(CACHE_AUTO_KEYS as readonly string[]).includes(key)) {
+        problems.push(`unknown option key "cache.auto.${key}" ignored (warning)`)
+      }
+    }
+  }
   const cache: ResolvedConfig["cache"] = {
     ttl: enumOption<(typeof CACHE_TTLS)[number]>(
       ca,
@@ -1129,6 +1176,53 @@ export function resolveOptions(raw: unknown): ResolveResult {
       CACHE_TTLS,
       'cache hint using the default "5m"',
     ),
+    auto: {
+      minRequests: numberOption(
+        aa,
+        "cache.auto.minRequests",
+        cacheProblems,
+        DEFAULTS.cache.auto.minRequests,
+        (v) => Number.isInteger(v) && v >= 1,
+        "an integer >= 1",
+        "cache.auto.minRequests using its default 3",
+      ),
+      maxSwitches: numberOption(
+        aa,
+        "cache.auto.maxSwitches",
+        cacheProblems,
+        DEFAULTS.cache.auto.maxSwitches,
+        (v) => Number.isInteger(v) && v >= 0,
+        "an integer >= 0",
+        "cache.auto.maxSwitches using its default 2",
+      ),
+      writePremium5m: numberOption(
+        aa,
+        "cache.auto.writePremium5m",
+        cacheProblems,
+        DEFAULTS.cache.auto.writePremium5m,
+        (v) => v > 0,
+        "a number > 0",
+        "cache.auto.writePremium5m using its default 1.25",
+      ),
+      writePremium1h: numberOption(
+        aa,
+        "cache.auto.writePremium1h",
+        cacheProblems,
+        DEFAULTS.cache.auto.writePremium1h,
+        (v) => v > 0,
+        "a number > 0",
+        "cache.auto.writePremium1h using its default 2.0",
+      ),
+      readDiscount: numberOption(
+        aa,
+        "cache.auto.readDiscount",
+        cacheProblems,
+        DEFAULTS.cache.auto.readDiscount,
+        (v) => v >= 0,
+        "a number >= 0",
+        "cache.auto.readDiscount using its default 0.1",
+      ),
+    },
     problems: cacheProblems,
   }
 

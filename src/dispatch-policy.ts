@@ -11,6 +11,7 @@ import {
 } from "./defaults.ts"
 import { resolveOptions, type ResolvedConfig } from "./config.ts"
 import { AUDIT_RULES, createAuditLogger, type AuditLogger, type AuditRule } from "./audit.ts"
+import { createAdaptiveTtlController } from "./adaptive-ttl.ts"
 import { MONOLITH_VERSION, PLUGIN_VERSION } from "./version.ts"
 
 // OpenCode V2 enforcement plugin — wave3-a2 + gate extensions 1-5 (owner decisions).
@@ -29,7 +30,8 @@ import { MONOLITH_VERSION, PLUGIN_VERSION } from "./version.ts"
 // paths.memoryIndex / paths.memoryTree. Flexibility Phase 3 (owner-approved,
 // 2026-11-07) wires the PRESENTATION groups (+14; 34 total after Phase 3), and P0-8
 // adds gates.argumentRules + messages.argumentRuleFail (36 total at P0-8; 45 after
-// PR-7/PR-8, 46 with PR-10's audit.path): messages.* (13 deny/description templates
+// PR-7/PR-8, 46 with PR-10's audit.path, 51 with PR-11's cache.auto.* leaves):
+// messages.* (13 deny/description templates
 // consumed by the deny builders
 // via fill(); an unknown {var} ⇒ fallback to the default template + problem) and
 // primer.mode/text ("default" → DEFAULTS.primer.text verbatim; "replace" → configured
@@ -738,6 +740,37 @@ export default Plugin.define({
       if (AUDIT !== null) AUDIT({ sessionID: event.sessionID, tool: event.tool, rule, detail })
     }
 
+    // P1-7 (PR-11): `cache.ttl:"auto"` + `monolith.position:"prepend"` mounts the
+    // deterministic per-session controller (src/adaptive-ttl.ts). A pinned 5m/1h or
+    // append mode never creates it — no subscription, no state, no decision events.
+    // The observer diffs the host's CUMULATIVE `session.usage.updated` totals (evidence
+    // in src/adaptive-ttl.ts) and reports a failure without ever affecting enforcement.
+    const ADAPTIVE =
+      CFG.cache.ttl === "auto" && CFG.monolith.position === "prepend"
+        ? createAdaptiveTtlController(CFG.cache.auto, AUDIT)
+        : null
+    // The wire hint is NEVER "auto": a pinned value passes through; auto with append is
+    // inert, and auto+prepend always has ADAPTIVE (the 5m fallback keeps the type honest
+    // and is unreachable on that path).
+    const WIRE_TTL: "5m" | "1h" = CFG.cache.ttl === "auto" ? "5m" : CFG.cache.ttl
+    const ADAPTIVE_ABORT = ADAPTIVE === null ? null : new AbortController()
+    if (ADAPTIVE !== null && ADAPTIVE_ABORT !== null) {
+      void (async () => {
+        try {
+          for await (const event of ctx.event.subscribe({ signal: ADAPTIVE_ABORT.signal })) {
+            if (event.type !== "session.usage.updated") continue
+            ADAPTIVE.onUsage(event.data.sessionID, event.data)
+          }
+        } catch (e) {
+          if (!ADAPTIVE_ABORT.signal.aborted) {
+            console.error(
+              `dispatch-policy: adaptive TTL observer stopped (${errorText(e)}); the wire TTL stays at its last value`,
+            )
+          }
+        }
+      })()
+    }
+
     // P1-1: with `monolith.position:"prepend"` the context hook injects ONE cached
     // first-position system part (common card + enabled orchestrator blocks). The input
     // files are read ONCE here through the _testRead seam; the hook never touches the
@@ -1313,10 +1346,12 @@ export default Plugin.define({
         const leaf = await isLeafSession(event.sessionID, ctx.session)
         const chosen = leaf && LEAF_MONOLITH !== null ? LEAF_MONOLITH : MONOLITH
         if (chosen !== null && chosen.text !== "") {
+          const wireTtl =
+            ADAPTIVE === null ? WIRE_TTL : ADAPTIVE.onRequest(event.sessionID, event.model.providerID)
           event.system.unshift({
             type: "text",
             text: chosen.text,
-            cache: { type: "ephemeral", ttl: CFG.cache.ttl },
+            cache: { type: "ephemeral", ttl: wireTtl },
           })
         }
         const trailing = [...CONFIG_PROBLEMS, ...(chosen?.problems ?? [])]
@@ -1333,5 +1368,13 @@ export default Plugin.define({
         event.system.push({ type: "text", text: `dispatch-policy config problems: ${CONFIG_PROBLEMS.join("; ")}` })
       }
     })
+
+    // P1-7 cleanup: abort the usage observer on plugin unload/hot-reload; the TTL state
+    // is per-setup and in memory only, so a fresh setup starts clean.
+    if (ADAPTIVE_ABORT !== null) {
+      return () => {
+        ADAPTIVE_ABORT.abort()
+      }
+    }
   },
 })

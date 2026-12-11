@@ -131,7 +131,7 @@ const denyMsg = async (event: any): Promise<string | null> => {
 }
 
 describe("setup parity — the canonical fixture resolves to the owner setup", () => {
-  test("(a) fixture exists, parses, and carries all 12 groups (46 option values)", () => {
+  test("(a) fixture exists, parses, and carries all 12 groups (51 option values)", () => {
     const groups = Object.keys(SETUP).sort()
     expect(groups).toEqual([
       "audit",
@@ -147,17 +147,19 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
       "skills",
       "structure",
     ])
-    // Count truth: 46 option values across the 12 groups. profiles carries six leaf
-    // options (three orchestrator + three subagent) — counted recursively; messages
-    // .mcpSkillHints stays ONE option (a record). P1-2 added gates.leafDispatch;
-    // PR-10 added audit.path.
+    // Count truth: 51 option values across the 12 groups. profiles carries six leaf
+    // options (three orchestrator + three subagent) — counted recursively; cache
+    // carries ttl + the five cache.auto leaves; messages.mcpSkillHints stays ONE option
+    // (a record). P1-2 added gates.leafDispatch; PR-10 added audit.path; PR-11 added
+    // cache.auto.
     const perGroup = groups.map((g) => {
       const group = SETUP[g] as Record<string, unknown>
+      if (g === "cache") return 1 + Object.keys(group.auto as object).length
       if (g !== "profiles") return Object.keys(group).length
       return Object.values(group).reduce((n, section) => n + Object.keys(section as object).length, 0)
     })
-    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(46)
-    expect(perGroup).toEqual([1, 1, 3, 3, 7, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
+    expect(perGroup.reduce((a, b) => a + b, 0)).toBe(51)
+    expect(perGroup).toEqual([1, 6, 3, 3, 7, 13, 1, 2, 2, 6, 2, 5]) // sorted group order above
     expect(SETUP.primer).toHaveProperty("mode", "default")
     expect(typeof (SETUP.primer as { text: string }).text).toBe("string")
   })
@@ -173,7 +175,11 @@ describe("setup parity — the canonical fixture resolves to the owner setup", (
     expect(resolved.paths).toEqual(ENFORCEMENT_SNAPSHOT.paths)
     expect(resolved.caps).toEqual(ENFORCEMENT_SNAPSHOT.caps)
     expect(resolved.monolith).toEqual({ position: "append", problems: [] })
-    expect(resolved.cache).toEqual({ ttl: "5m", problems: [] })
+    expect(resolved.cache).toEqual({
+      ttl: "5m",
+      auto: { minRequests: 3, maxSwitches: 2, writePremium5m: 1.25, writePremium1h: 2.0, readDiscount: 0.1 },
+      problems: [],
+    })
     expect(resolved.audit).toEqual({ path: "", problems: [] })
     expect(resolved.profiles).toEqual({
       orchestrator: { card: false, skills: false, memory: false },
