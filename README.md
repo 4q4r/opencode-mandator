@@ -344,8 +344,8 @@ unchanged.
 
 ## ✅ Testing
 
-`bun test` runs eight suites against the real `@opencode/plugin` `Plugin.define` wrapper
-with a mock ctx (286 tests, all green):
+`bun test` runs nine suites against the real `@opencode/plugin` `Plugin.define` wrapper
+with a mock ctx (298 tests, all green):
 
 - `tests/dispatch-policy.test.ts` — the wave3-a2 probe suite ported 1:1
   (same events, sessions, and state-mutation order) — gated sets, deny messages, partial
@@ -374,6 +374,10 @@ with a mock ctx (286 tests, all green):
   decisions, long-gap fallback, switch cap, billed calibration, provider-managed
   sessions, prefix-invalidation seam, prefix immutability, session isolation, and the
   one-event-per-decision audit contract.
+- `tests/ab-gate-card.test.ts` — PR-12 A/B harness contract: the five arms resolve
+  through the real `resolveOptions`, A2-auto/A2-5m differ only at `cache.ttl`, missing
+  arm configs and unwritable fixtures fail loudly, and one end-to-end dry run produces
+  collected metrics whose SQLite connection rejects writes.
 
 Live probes (runtime facts bun cannot see; not part of `bun test`):
 `scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, and
