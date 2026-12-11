@@ -12,6 +12,7 @@ Runtime verification evidence:
 | :-- | :-- | :-- | :-- |
 | Supported floor | `opencode` binary | **v2.3.0+** | the minimum version this plugin supports |
 | Target evidence | PATH binary (probes) | **v2.3.2** | live probes 2026-12-09, PR #21 (`scripts/probe-tool-names.sh`, `scripts/probe-options.sh`, `scripts/probe-reload.sh`) |
+| Plugin package (dev baseline) | `@opencode/plugin` | **2.3.2** | lockfile-pinned in `bun.lock` (manifest spec `latest` kept); the whole `@opencode/*` family resolves to 2.3.2. PR-14 upgraded from 2.0.29 with six-seam capture parity and `bun test` 298/298. Registry `latest` 2.5.1 is deliberately outside this baseline. |
 | Live service (reference machine) | managed service | **2.64.0** | recorded separately — NOT a plugin requirement |
 | Superseded | — | v2.0.27 (2026-10-14 session-DB inspection) | historical; every claim anchored to it was re-verified on v2.3.2 or retired |
 
