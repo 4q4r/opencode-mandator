@@ -836,6 +836,25 @@ describe("15 — bounded gap history", () => {
     expect(state.gaps).toEqual(pushed.slice(-512))
   })
 
+  test("513 requests retain all 512 gaps without dropping any", () => {
+    const { controller, clock } = makeController()
+    clock.at(0)
+    controller.onRequest("s", "anthropic")
+    const pushed: number[] = []
+    let at = 0
+    for (let i = 1; i < 513; i += 1) {
+      const gap = 1_000 + i
+      at += gap
+      clock.at(at)
+      controller.onRequest("s", "anthropic")
+      pushed.push(gap)
+    }
+    const state = controller.peek("s")!
+    expect(pushed).toHaveLength(512)
+    expect(state.gaps).toHaveLength(512)
+    expect(state.gaps).toEqual(pushed)
+  })
+
   test("a session at or below the limit keeps its full history", () => {
     const { controller, clock } = makeController()
     clock.at(0)

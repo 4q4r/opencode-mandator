@@ -306,9 +306,10 @@ the deterministic per-session controller. It predicts the next-gap distribution 
 session's own request history (EWMA α 0.4 + p50/p90, 5-request horizon), compares the
 expected 5m vs 1h cost with a 10% hysteresis margin, and falls back to bounded
 ski-rental while the prediction is unreliable. The retained gap history is capped at the
-latest 512 intervals, so the per-usage work does not grow with session length. In that fallback a committed `1h`
-stays `1h`; only a reliable prediction may downgrade it to `5m`. Fixed constants (300000/3600000 ms, α,
-horizon, hysteresis) are code constants, not options; the five `cache.auto.*` leaves
+latest 512 intervals, so the per-usage work does not grow with session length. In that
+fallback a committed `1h` stays `1h`; only a reliable prediction may downgrade it to
+`5m`. Fixed constants (300000/3600000 ms, α, horizon, hysteresis) are code constants,
+not options; the five `cache.auto.*` leaves
 are configurable. The wire hint is always exactly `"5m"` or `"1h"` — never `"auto"` —
 and the controller never mutates the cached prefix; every decision goes to the optional
 audit log as one `ttl-decision` line. A pinned `"5m"`/`"1h"`, or `append` mode, bypasses
