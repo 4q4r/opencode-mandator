@@ -4,10 +4,13 @@ import os from "node:os"
 import path from "node:path"
 import {
   DEFAULTS,
+  GUARD_OVERRIDE_MARKER,
   buildBlocks,
   buildChainOverrideRe,
   buildMemoryMandateRe,
   fill,
+  hasGuardOverride,
+  matchShellGuard,
 } from "./defaults.ts"
 import { resolveOptions, type ResolvedConfig } from "./config.ts"
 import { AUDIT_RULES, createAuditLogger, type AuditLogger, type AuditRule } from "./audit.ts"
@@ -505,6 +508,11 @@ function resolveMemoryBlock(prompt: string, treeRaw: string): MemoryResolution {
 const loadedSkills = new Map<string, Set<string>>()
 const readTargets = new Map<string, Set<string>>()
 
+// P2-2/R5 (PR-15): sessions that already spent their one-shot shell-guard override.
+// Same lifetime as the Maps above (process start / plugin hot-reload); a marker never
+// carries across sessions, so an override is always a deliberate, single action.
+const guardOverridesUsed = new Set<string>()
+
 // ext 6.4: per-session identical-dispatch state —
 // Map<parentSessionID, Map<digest-bucket, BucketPair[]>>. Fix round 1 (PR #5 CodeRabbit
 // finding): the 32-bit djb2 digest is a BUCKET INDEX only — collisions are real, so each
@@ -821,6 +829,20 @@ export default Plugin.define({
       "DENIED by dispatch-policy plugin: a leaf must not dispatch; return NEEDS_CONTEXT to the controller." +
       COMPLIANCE_WARNING
 
+    // P2-2/R5 (PR-15): the fixed shell-guard denies name ONLY the category. They never
+    // echo the command, a path, an env value, or tool output — the operator already has
+    // the command in their terminal, and the audit log must stay safe to share.
+    const DENY_PUSH_MAIN =
+      "DENIED by dispatch-policy plugin: [push-main] this command would publish to a protected branch " +
+      "(main or master) on the remote. Push a feature branch and open a pull request instead. " +
+      "To allow one such command once in this session, append the guard-override marker as a shell comment." +
+      COMPLIANCE_WARNING
+    const DENY_SECRET_DISPLAY =
+      "DENIED by dispatch-policy plugin: [secret-display] this command would print secret material " +
+      "(credential files, environment values, or keychain entries). Read a non-secret source instead. " +
+      "To allow one such command once in this session, append the guard-override marker as a shell comment." +
+      COMPLIANCE_WARNING
+
     // ext 6.1: fresh dispatch brief never instructs the subagent to read global memory.
     const DENY_MEMORY_MANDATE = rendered(MSG.memoryMandateFail, MSG.memoryMandateFail) + COMPLIANCE_WARNING
 
@@ -984,6 +1006,29 @@ export default Plugin.define({
     await ctx.tool.hook("execute.before", async (event) => {
       if (enforcementDisabled()) return
       const input = (event.input ?? {}) as Record<string, unknown>
+      // P2-2/R5 (PR-15): fixed shell guards (push-main, secret-display) run first among
+      // policy layers — after the kill switch, before every config-driven gate — because
+      // they are the only config-independent guards. `shell` is the live V2 tool name;
+      // `bash` is accepted for the same surface. A deny emits exactly one audit event
+      // whose detail carries only the category and the matched pattern id, then throws a
+      // category-only message. The override marker is a one-shot per-session escape, is
+      // never part of a pattern (so it cannot hide a guarded command from matching), and
+      // is logged as an override without command text.
+      if (event.tool === "shell" || event.tool === "bash") {
+        const command = typeof input.command === "string" ? input.command : ""
+        const match = command === "" ? null : matchShellGuard(command)
+        if (match !== null) {
+          const rule = match.category === "push-main" ? AUDIT_RULES.pushMain : AUDIT_RULES.secretDisplay
+          const sid = event.sessionID ?? ""
+          if (hasGuardOverride(command) && !guardOverridesUsed.has(sid)) {
+            guardOverridesUsed.add(sid)
+            auditDeny(event, rule, { category: match.category, pattern: match.pattern, override: true })
+          } else {
+            auditDeny(event, rule, { category: match.category, pattern: match.pattern })
+            throw new Error(match.category === "push-main" ? DENY_PUSH_MAIN : DENY_SECRET_DISPLAY)
+          }
+        }
+      }
       // P0-8: argument-equality owner locks run FIRST — a deterministic policy guard,
       // not a prerequisite gate. Exact tool match + strict equality (no coercion); the
       // deny names only the tool/field/expected value, never the received value.

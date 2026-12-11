@@ -714,6 +714,8 @@ closed.
 | 13 | `memory-outside` | Memory block path outside the configured tree |
 | 14 | `memory-overwrite` | Whole-file write over an existing memory file |
 | 15 | `ttl-decision` | Non-deny (cache): one event per reached TTL decision point (`warmup`, `provider-managed`, `stay`, `switch`, `cap`, `long-gap-fallback`); `tool` is `"cache"` |
+| 16 | `push-main` | Fixed shell guard (P2-2/R5): a command would update a protected branch (`main`/`master`) on the remote; detail is `{category:"push-main", pattern}` |
+| 17 | `secret-display` | Fixed shell guard (P2-2/R5): a command would print secret material (credential files, env dumps, secret-named variables, git credentials, keychain entries); detail is `{category:"secret-display", pattern}` |
 
 Every deny return site emits exactly one rule id; a deny path with no event is a defect
 (covered by `tests/audit-log.test.ts`). Example line:
@@ -760,3 +762,28 @@ Decision-specific semantics:
   observed session-average cost per token (`cost / totalTokens`), otherwise `"UNKNOWN"`.
   No decision consumes it; the three ratios above remain assumptions until the billed
   cache-write/read ratios can be isolated.
+
+### 7.3 Fixed shell guards (P2-2/R5)
+
+Two guard classes are FIXED code constants (`src/defaults.ts`), not configuration: they
+have no options, cannot be disabled from `opencode.json`, and are inert only in the
+structural sense that `matchShellGuard(command, [])` returns nothing. They run at the very
+top of `tool.execute.before` (after `OPENCODE_ENFORCE_OFF`), before every config-driven
+gate, and they inspect only the command text of `shell`/`bash` calls.
+
+| Guard | What it denies | Pattern ids |
+| :-- | :-- | :-- |
+| push-main | A push whose refspec destination is `main` or `master`, and `--mirror`/`--all`/`--branches` (every branch includes the protected one). `--dry-run`/`-n` pushes pass by design. | `push-main-ref`, `push-all-refs` |
+| secret-display | Reads of credential-bearing files (`.env` and friends, `opencode.json`/`auth.json`, SSH private keys, cloud/registry credential files, the opencode config directory), `env`/`printenv` dumps, secret-named variable echoes, `git config --get` credential queries, and macOS keychain lookups. Names-only env pipelines (`env | cut -d= -f1`, `env | sed 's/=.*//'`) and inverted label filters (`env | grep -v KEY`) pass; committed `.env.example`/`.sample`/`.template` files pass. | `secret-file`, `env-dump`, `env-secret-var`, `secret-var-echo`, `git-credential`, `keychain` |
+
+Privacy contract: the deny message and the audit `detail` name only the category (and, in
+audit, the pattern id). Command text, paths, values, and output never appear in either.
+Every deny emits exactly one event; an allow emits none.
+
+**Override marker.** `[guard-override]` is the single escape hatch. Because the plugin
+never rewrites the command it was given, the marker must be a shell comment appended to
+the real command (`git push origin main # [guard-override]`); it is masked as a comment
+before matching, so it is never part of a pattern and cannot hide a guarded command. One
+marker is honored per session and only when it actually bypasses a matching guard; the
+bypass is logged as an event with `override: true` and no command text. A second marked
+command, or a marker on a harmless command, does not unlock anything.

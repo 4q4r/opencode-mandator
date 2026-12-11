@@ -36,6 +36,8 @@ export const AUDIT_RULES = {
   memoryOutside: "memory-outside", // Memory block path outside the configured tree
   memoryOverwrite: "memory-overwrite", // whole-file write over an existing memory file
   ttlDecision: "ttl-decision", // adaptive cache-TTL decision (non-deny, tool "cache")
+  pushMain: "push-main", // fixed shell guard: update of a protected branch (P2-2/R5)
+  secretDisplay: "secret-display", // fixed shell guard: display of secret material (P2-2/R5)
 } as const
 
 export type AuditRule = (typeof AUDIT_RULES)[keyof typeof AUDIT_RULES]
