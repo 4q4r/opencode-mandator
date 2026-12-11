@@ -811,3 +811,80 @@ describe("14 — ttl-decision audit events", () => {
     }
   })
 })
+
+// ---------------------------------------------------------------------------
+// 15. Bounded gap history (R3): the controller keeps only the latest 512 gaps.
+// ---------------------------------------------------------------------------
+describe("15 — bounded gap history", () => {
+  test("620 requests retain exactly the latest 512 gaps", () => {
+    const { controller, clock } = makeController()
+    clock.at(0)
+    controller.onRequest("s", "anthropic")
+    const pushed: number[] = []
+    let at = 0
+    for (let i = 1; i < 620; i += 1) {
+      const gap = 1_000 + i
+      at += gap
+      clock.at(at)
+      controller.onRequest("s", "anthropic")
+      pushed.push(gap)
+    }
+    const state = controller.peek("s")!
+    expect(pushed).toHaveLength(619)
+    expect(state.gaps).toHaveLength(ADAPTIVE_TTL_CONSTANTS.GAP_HISTORY_LIMIT)
+    expect(state.gaps).toHaveLength(512)
+    expect(state.gaps).toEqual(pushed.slice(-512))
+  })
+
+  test("513 requests retain all 512 gaps without dropping any", () => {
+    const { controller, clock } = makeController()
+    clock.at(0)
+    controller.onRequest("s", "anthropic")
+    const pushed: number[] = []
+    let at = 0
+    for (let i = 1; i < 513; i += 1) {
+      const gap = 1_000 + i
+      at += gap
+      clock.at(at)
+      controller.onRequest("s", "anthropic")
+      pushed.push(gap)
+    }
+    const state = controller.peek("s")!
+    expect(pushed).toHaveLength(512)
+    expect(state.gaps).toHaveLength(512)
+    expect(state.gaps).toEqual(pushed)
+  })
+
+  test("a session at or below the limit keeps its full history", () => {
+    const { controller, clock } = makeController()
+    clock.at(0)
+    controller.onRequest("s", "anthropic")
+    const pushed: number[] = []
+    let at = 0
+    for (let i = 1; i < 512; i += 1) {
+      const gap = 2_000 + i
+      at += gap
+      clock.at(at)
+      controller.onRequest("s", "anthropic")
+      pushed.push(gap)
+    }
+    const state = controller.peek("s")!
+    expect(pushed).toHaveLength(511)
+    expect(state.gaps).toHaveLength(pushed.length)
+    expect(state.gaps).toEqual(pushed)
+  })
+
+  test("the cap leaves the request and expired-5m rewrite counters intact", () => {
+    const { controller, clock } = makeController()
+    clock.at(0)
+    controller.onRequest("s", "anthropic")
+    for (let i = 1; i < 620; i += 1) {
+      clock.at(i * 400_000)
+      controller.onRequest("s", "anthropic")
+    }
+    const state = controller.peek("s")!
+    expect(state.requests).toBe(620)
+    expect(state.cumulative5mRewrites).toBe(619)
+    expect(state.gaps).toHaveLength(ADAPTIVE_TTL_CONSTANTS.GAP_HISTORY_LIMIT)
+  })
+})

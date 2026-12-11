@@ -454,7 +454,7 @@ current state): P2 **51 in 12**. The historical 36-options-in-7-groups and
 | 42 | `profiles.subagent.memoryFromBrief` | `boolean` | `true` | Parses the brief's optional `Memory` block: `~/...` or memory-tree path lines are read and appended; inline excerpts pass through; traversal/outside-tree denies; `false` ignores the block entirely (no reads, no validation) |
 | 43 | `monolith.position` | `"append" \| "prepend"` | `"append"` | `append` = legacy `primer.text` push only, no common card, no cache field (A0, byte-identical to pre-PR-7). `prepend` = exactly one assembled text part unshifted at `event.system[0]` (A1/A2), `primer.text` suppressed, `cache:{type:"ephemeral",ttl:CFG.cache.ttl}`. Invalid ⇒ `"append"` + problem |
 | 44 | `cache.ttl` | `"5m" \| "1h" \| "auto"` | `"5m"` | The ephemeral cache TTL on the prepended monolith part only; config-problem parts never carry a cache field. `"auto"` selects the per-session controller (§6.5) and the wire hint stays exactly `"5m"`/`"1h"`; a pinned value bypasses the controller. Invalid ⇒ `"5m"` + problem |
-| 44a | `cache.auto.minRequests` | `number` (integer ≥ 1) | `3` | P1-7 warm-up threshold: no decision before this many requests; also the minimum gap history for a reliable prediction. Read only when `cache.ttl:"auto"`; invalid ⇒ default + cache problem (warn-class) |
+| 44a | `cache.auto.minRequests` | `number` (integer ≥ 1) | `3` | P1-7 warm-up threshold: no decision before this many requests; also the minimum gap history for a reliable prediction. Values above 512 keep the prediction permanently unreliable: the retained gap history is capped at the latest 512 intervals, so the reliability threshold is never met. Read only when `cache.ttl:"auto"`; invalid ⇒ default + cache problem (warn-class) |
 | 44b | `cache.auto.maxSwitches` | `number` (integer ≥ 0) | `2` | Cap on optimization switches per session; the `1h → 5m` long-gap fallback is always allowed, logged, and never increments it. Invalid ⇒ default + problem |
 | 44c | `cache.auto.writePremium5m` | `number > 0` | `1.25` | Assumed cache-write price / base input price for a 5m entry (predictive + ski-rental cost model). Invalid ⇒ default + problem |
 | 44d | `cache.auto.writePremium1h` | `number > 0` | `2.0` | Assumed cache-write price / base input price for a 1h entry. Invalid ⇒ default + problem |
@@ -737,7 +737,7 @@ records — no prompt, brief, monolith, file, or env text):
 | `ttlFrom` | string | Committed TTL before the decision (`"5m"` or `"1h"`) |
 | `ttlTo` | string | Resulting TTL, except for `cap` (see below); `stay` repeats `ttlFrom` |
 | `requests` | number | Requests observed for the session, including the request that opened the latest gap |
-| `gaps` | object \| null | `{count, lastMs, ewma, p50, p90}` over the session's gap history; `null` until at least one inter-request gap exists |
+| `gaps` | object \| null | `{count, lastMs, ewma, p50, p90}` over the session's gap history, which retains only the latest 512 intervals (`ADAPTIVE_TTL_CONSTANTS.GAP_HISTORY_LIMIT`) so every figure describes that bounded window; `null` until at least one inter-request gap exists |
 | `prediction` | object \| null | `{remaining, reliable}`; `null` for `provider-managed`, `warmup`, and `long-gap-fallback` |
 | `costs` | object \| null | `{cost5m, cost1h, invalidation5m, invalidation1h}`; `null` for the same three non-predictive kinds |
 | `prices` | object | `{source, writePremium5m, writePremium1h, readDiscount, calibration}` (see below) |
