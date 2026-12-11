@@ -105,6 +105,7 @@ export const ADAPTIVE_TTL_CONSTANTS = {
   ONE_HOUR_MS: 3_600_000,
   EWMA_ALPHA: 0.4,
   HORIZON: 5,
+  GAP_HISTORY_LIMIT: 512,
   HYSTERESIS: 0.1,
 } as const
 
@@ -286,6 +287,7 @@ export function createAdaptiveTtlController(
     if (state.requests > 0) {
       const gap = timestamp - state.lastTs
       state.gaps.push(gap)
+      if (state.gaps.length > ADAPTIVE_TTL_CONSTANTS.GAP_HISTORY_LIMIT) state.gaps.shift()
       if (state.ttl === "5m" && gap > ADAPTIVE_TTL_CONSTANTS.FIVE_MINUTES_MS) {
         state.cumulative5mRewrites += 1
       }

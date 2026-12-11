@@ -737,7 +737,7 @@ records — no prompt, brief, monolith, file, or env text):
 | `ttlFrom` | string | Committed TTL before the decision (`"5m"` or `"1h"`) |
 | `ttlTo` | string | Resulting TTL, except for `cap` (see below); `stay` repeats `ttlFrom` |
 | `requests` | number | Requests observed for the session, including the request that opened the latest gap |
-| `gaps` | object \| null | `{count, lastMs, ewma, p50, p90}` over the session's gap history; `null` until at least one inter-request gap exists |
+| `gaps` | object \| null | `{count, lastMs, ewma, p50, p90}` over the session's gap history, which retains only the latest 512 intervals (`ADAPTIVE_TTL_CONSTANTS.GAP_HISTORY_LIMIT`) so every figure describes that bounded window; `null` until at least one inter-request gap exists |
 | `prediction` | object \| null | `{remaining, reliable}`; `null` for `provider-managed`, `warmup`, and `long-gap-fallback` |
 | `costs` | object \| null | `{cost5m, cost1h, invalidation5m, invalidation1h}`; `null` for the same three non-predictive kinds |
 | `prices` | object | `{source, writePremium5m, writePremium1h, readDiscount, calibration}` (see below) |
