@@ -27,8 +27,23 @@ export type CanonicalUsage = {
   cache: { read: number; write: number }
 }
 
+export type MockProviderMetadata = {
+  runtimeVersion: string
+  agent: string
+  model: { providerID: string; id: string; variant: string }
+  maxOutput: number
+}
+
 export type MockRequestRecord = {
   ts: string
+  // Run identity, repeated on every row so the raw log is self-describing (PR-12 brief:
+  // runtime version, model, provider, arm, class, session id, monolith hash, usage).
+  runtimeVersion: string
+  agent: string
+  provider: string
+  model: string
+  variant: string
+  maxOutput: number
   arm: string
   sessionID: string
   class: number
@@ -69,7 +84,7 @@ const textOfContent = (content: unknown): string => {
   return content.map((part) => (typeof part === "string" ? part : textOfPart(part))).join("\n")
 }
 
-export function startMockProvider(options: { logPath: string }): Promise<MockProvider> {
+export function startMockProvider(options: { logPath: string; metadata: MockProviderMetadata }): Promise<MockProvider> {
   const records: MockRequestRecord[] = []
   const seenCacheKeys = new Set<string>()
 
@@ -120,6 +135,12 @@ export function startMockProvider(options: { logPath: string }): Promise<MockPro
       .find((ttl) => ttl !== "undefined") ?? null
     const record: MockRequestRecord = {
       ts: new Date().toISOString(),
+      runtimeVersion: options.metadata.runtimeVersion,
+      agent: options.metadata.agent,
+      provider: options.metadata.model.providerID,
+      model: options.metadata.model.id,
+      variant: options.metadata.model.variant,
+      maxOutput: options.metadata.maxOutput,
       arm: String(ab.arm ?? ""),
       sessionID: String(ab.sessionID ?? ""),
       class: Number(ab.class ?? 0),

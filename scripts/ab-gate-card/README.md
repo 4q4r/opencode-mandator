@@ -63,9 +63,12 @@ bash scripts/ab-gate-card/run-all.sh --sessions-per-arm 30
   `--keep` preserves the fixture for inspection. Without `--out`, `mktemp -d
   /tmp/opencode/...` is used.
 - Outputs per arm: `result/run.json` (captures, expectations, parity),
-  `result/requests.jsonl` (one line per simulated provider request, including the verbatim
-  wire body and response usage), `result/metrics.json`, `result/isolation.json`, and the
-  fixture SQLite DB (`fixture/db/opencode.db`) plus audit JSONL.
+  `result/requests.jsonl` (one line per simulated provider request; every row repeats the
+  runtime version, agent, provider/model/variant, max output, arm, task class, session id,
+  monolith hash, and the mock usage, and also carries the verbatim wire body),
+  `result/metrics.json`, `result/isolation.json`, and the fixture SQLite DB
+  (`fixture/db/opencode.db`) plus audit JSONL. `metrics.json` repeats the same run
+  identity on every session row.
 - `run-all.sh` additionally writes `<out>/report.md` and prints it.
 - Exit code is non-zero on any fixture, resolution, parity, collection, or isolation
   failure. Nothing is swallowed.

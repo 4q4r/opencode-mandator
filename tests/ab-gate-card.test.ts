@@ -143,6 +143,13 @@ describe("end-to-end runner (green path)", () => {
         expect(metrics.sessions.length).toBe(2)
         expect(metrics.sessions.some((session: any) => session.parentID === null)).toBe(true)
         expect(metrics.sessions[0].assistantRows).toBeGreaterThan(0)
+        // Every collected session row carries the same run identity as run.json.
+        for (const session of metrics.sessions) {
+          expect(session.runtimeVersion).toBe(metrics.runtimeVersion)
+          expect(session.provider).toBe(metrics.model.providerID)
+          expect(session.model).toBe(metrics.model.id)
+          expect(session.variant).toBe(metrics.model.variant)
+        }
         // Collector connection evidence: the driver rejected a real write attempt.
         expect(metrics.readOnly.ok).toBe(true)
         expect(metrics.readOnly.error.toLowerCase()).toContain("readonly")
@@ -153,6 +160,29 @@ describe("end-to-end runner (green path)", () => {
         // Every metric row exists; mock-unmeasurable columns are labeled UNKNOWN.
         expect(metrics.metrics).toBeDefined()
         expect(metrics.metrics.ttlPrefixInvalidation.value).toBe("UNKNOWN")
+        // Every raw request row carries the run metadata the brief requires: runtime
+        // version, provider/model/variant, arm, task class, session id, monolith hash,
+        // and the mock usage fields that the DB tokens are checked against.
+        const requestRows = readFileSync(path.join(out, "result", "requests.jsonl"), "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+        expect(requestRows.length).toBeGreaterThan(0)
+        for (const row of requestRows) {
+          expect(row.runtimeVersion).toBe(metrics.runtimeVersion)
+          expect(row.provider).toBe(metrics.model.providerID)
+          expect(row.model).toBe(metrics.model.id)
+          expect(row.variant).toBe(metrics.model.variant)
+          expect(row.maxOutput).toBe(metrics.maxOutput)
+          expect(row.arm).toBe("a0")
+          expect([1, 2, 3]).toContain(row.class)
+          expect(typeof row.sessionID).toBe("string")
+          expect(row.sessionID.length).toBeGreaterThan(0)
+          expect(row.artifactHash).toMatch(/^[0-9a-f]{64}$/)
+          expect(row.usage.input).toBeGreaterThanOrEqual(0)
+          expect(row.usage.cache.read).toBeGreaterThanOrEqual(0)
+          expect(row.usage.cache.write).toBeGreaterThanOrEqual(0)
+        }
       } finally {
         rmSync(out, { recursive: true, force: true })
       }

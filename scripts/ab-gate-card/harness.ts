@@ -794,7 +794,10 @@ async function main(): Promise<void> {
     },
   }
 
-  const server = await startMockProvider({ logPath: path.join(out, "requests.jsonl") })
+  const server = await startMockProvider({
+    logPath: path.join(out, "requests.jsonl"),
+    metadata: { runtimeVersion: RUNTIME_VERSION, agent: AGENT, model: MODEL, maxOutput: MAX_OUTPUT },
+  })
   const writer = createFixtureWriter(dbPath)
   const runner: Runner = {
     arm,

@@ -321,6 +321,14 @@ const main = (): void => {
 
     return {
       sid,
+      // Run identity repeated on every collected row (brief: every row names the runtime,
+      // provider/model/variant, arm, class, session and monolith hash).
+      runtimeVersion: run.runtimeVersion,
+      agent: run.agent,
+      provider: run.model.providerID,
+      model: run.model.id,
+      variant: run.model.variant,
+      maxOutput: run.maxOutput,
       index: session.index,
       parentID: session.parentID,
       family: session.family,
