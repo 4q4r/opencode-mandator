@@ -194,11 +194,16 @@ Preconditions (post-merge; owner-owned):
 7. Verify the shared file no longer contains the moved controller/dispatch/memory text.
    This is the only live-file check: `tests/agents-split.test.ts` reads this document and
    the two cards, never `~/.config/opencode/AGENTS.md`. Run:
-   `grep -nEi 'Consult .*memory|Consultation duty|One focused task per subagent|Keep large exploratory reads|context compacts|SUBAGENTS AND CONTEXT MANAGEMENT|Use the most specialized available subagent|domain map in the ROUTING table|accepted-fix|plan mode' ~/.config/opencode/AGENTS.md`
+   `grep -nEi 'Consult .*memory|Consultation duty|One focused task per subagent|Keep large exploratory reads|context compacts|SUBAGENTS AND CONTEXT MANAGEMENT|Use the most specialized available subagent|domain map in the ROUTING table|plan mode' ~/.config/opencode/AGENTS.md`
    and require no output (generic safety words such as "subagents" in SCOPE are allowed).
    The moved compaction block reads `When context compacts, preserve only …` under the
    `SUBAGENTS AND CONTEXT MANAGEMENT` heading; the literal `context compaction` does not
    occur in the live file.
+   Check the removed pipeline bullet separately:
+   `grep -n 'Accepted-fix commit pipeline' ~/.config/opencode/AGENTS.md` must return
+   nothing. The word `accepted-fix` still legitimately occurs in the kept P0 MUST NOT 4
+   sentence ("authorized only as part of the accepted-fix pipeline …") and is expected
+   to remain.
    Then confirm the rewritten P0 MUST 11 is the only memory-line hit:
    `grep -n 'Keep memory live' ~/.config/opencode/AGENTS.md` returns exactly one line,
    `11. **Keep memory live.** When the user revises a decision, supersede the stored entry instead of appending a duplicate (see MEMORY).`,
