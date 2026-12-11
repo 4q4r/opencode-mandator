@@ -33,8 +33,8 @@ const CARD = readFileSync(CARD_FILE, "utf8")
 const R7 =
   "think and work in English; owner-facing chat in Russian; code/reports/docs in English"
 
-// Appendix K, verbatim row order. The split document must reproduce this set
-// exactly; a row added, removed, duplicated, or re-destined fails the test.
+// Appendix K: the split document must reproduce this same set exactly (row order is
+// not asserted); a row added, removed, duplicated, or re-destined fails the test.
 const APPENDIX_K = [
   ["SCOPE AND RUNTIME: provider/model/transport-agnostic; use only exposed tools; no invented capabilities", "Shared"],
   ["ROLE: senior software engineering agent, production quality, verified", "Shared"],
@@ -54,6 +54,8 @@ const APPENDIX_K = [
   ["P0 MUST 8: referenced files/resources exist", "Shared"],
   ["P0 MUST 9: fail loudly", "Shared"],
   ["P0 MUST 10: Z.AI Vision routing", "Shared"],
+  ["P0 MUST 11a: mandatory global-memory consultation/read duty", "Orchestrator"],
+  ["P0 MUST 11b: supersede/entry-format memory semantics", "Shared"],
   ["P0 MUST NOT 1: no fake/mocked success", "Shared"],
   ["P0 MUST NOT 2: no swallowed failures", "Shared"],
   ["P0 MUST NOT 3: no invented capabilities", "Shared"],
@@ -205,19 +207,20 @@ describe("Appendix K mapping table", () => {
     expect(seen.size).toBe(APPENDIX_K.length)
   })
 
-  test("destinations are only Shared or Orchestrator, with the expected 37/9 split", () => {
+  test("destinations are only Shared or Orchestrator, with the expected 38/10 split", () => {
     const rows = mappingRows()
     for (const row of rows) {
       expect(["Shared", "Orchestrator"], `bad destination for: ${row.source}`).toContain(row.destination)
     }
     const orchestrator = rows.filter((row) => row.destination === "Orchestrator")
     const shared = rows.filter((row) => row.destination === "Shared")
-    expect(shared).toHaveLength(37)
-    expect(orchestrator).toHaveLength(9)
+    expect(shared).toHaveLength(38)
+    expect(orchestrator).toHaveLength(10)
     expect(orchestrator.map((row) => row.source)).toEqual([
       "BEFORE YOU START: session-start `MEMORY.md` read, `tasks/todo.md`, orchestration preflight",
       "INFORMATION ROUTING: memory index/topics lookup duty",
       "P0 MUST 7b: subagent dispatch, one focused task, specialized agents",
+      "P0 MUST 11a: mandatory global-memory consultation/read duty",
       "P0 MUST NOT 5b: accepted-fix branch→PR→squash→fast-forward pipeline",
       "PLANNING AND EXECUTION: plan mode, explore/plan/implement/review/verify/report, plans encode skill/MCP routing",
       "SUBAGENTS AND CONTEXT MANAGEMENT: dispatch, one task per subagent, context compaction policy",
@@ -232,6 +235,9 @@ describe("Appendix K mapping table", () => {
     expect(SPLIT).toContain("no sentence appears in both")
     expect(SPLIT).toContain("`~/.config/opencode/AGENTS.md`")
     expect(SPLIT).toContain("gate-card/orchestrator-profile-v2.txt")
+    // The routing table's domain→subagent lookup column stays in the shared file; only
+    // the dispatch/selection bullets move to the orchestrator card.
+    expect(SPLIT).toContain("the routing table and its `Preferred subagents` column stay in the shared file")
   })
 })
 
@@ -300,6 +306,13 @@ describe("owner apply checklist", () => {
     expect(SPLIT).toContain("post-merge")
     // The checklist must not be presented as already applied.
     expect(SPLIT).toContain("owner-owned")
+    // P0 MUST 11 is split: the live rule keeps only the supersede sentence (11b), and
+    // the consultation clause moves to the orchestrator card (11a).
+    expect(SPLIT).toContain("P0 MUST 11a: mandatory global-memory consultation/read duty")
+    expect(SPLIT).toContain("P0 MUST 11b: supersede/entry-format memory semantics")
+    expect(SPLIT).toContain(
+      "11. **Keep memory live.** When the user revises a decision, supersede the stored entry instead of appending a duplicate (see MEMORY).",
+    )
   })
 
   test("confirms card injection before the shared file removes the moved rules", () => {
