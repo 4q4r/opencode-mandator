@@ -340,11 +340,19 @@ export function createAdaptiveTtlController(
     const reliable = state.gaps.length >= auto.minRequests && !isHighVariance(state.gaps)
     let candidate = pickCandidate(state.ttl, cost5m + invalidation5m, cost1h + invalidation1h)
 
-    // 6. Robust ski-rental fallback whenever the prediction is unreliable.
+    // 6. Robust ski-rental fallback whenever the prediction is unreliable. A committed
+    //    1h is sticky here (PR-11 review 🟠1 owner ruling): the fallback may upgrade
+    //    5m→1h, but only the reliable predictive branch may downgrade 1h→5m. Without
+    //    this, a switch resets the accrual and the next high-variance event immediately
+    //    reverses it, permanently exhausting maxSwitches in the regime ski-rental serves.
     if (!reliable) {
-      const rewrite5m = auto.writePremium5m - auto.readDiscount
-      const premium1h = auto.writePremium1h - auto.writePremium5m
-      candidate = state.cumulative5mRewrites * rewrite5m >= premium1h ? "1h" : "5m"
+      if (state.ttl === "1h") {
+        candidate = "1h"
+      } else {
+        const rewrite5m = auto.writePremium5m - auto.readDiscount
+        const premium1h = auto.writePremium1h - auto.writePremium5m
+        candidate = state.cumulative5mRewrites * rewrite5m >= premium1h ? "1h" : "5m"
+      }
     }
 
     const prediction: Prediction = { remaining, reliable }

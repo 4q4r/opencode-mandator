@@ -8,8 +8,9 @@
 //     committed TTL. on usage: diff the CUMULATIVE session totals (session.usage.updated
 //     publishes session-row totals — see src/adaptive-ttl.ts evidence block), then decide.
 //   - predictive EWMA/p50/p90 step with 10% hysteresis; bounded ski-rental fallback when
-//     the prediction is unreliable; uncapped 1h→5m long-gap fallback; maxSwitches cap on
-//     optimization switches only; prefix invalidation stays [UNKNOWN] (zero cost) unless
+//     the prediction is unreliable (a committed 1h is sticky there; only the reliable
+//     predictive branch may downgrade); uncapped 1h→5m long-gap fallback; maxSwitches cap
+//     on optimization switches only; prefix invalidation stays [UNKNOWN] (zero cost) unless
 //     a measured factor is injected.
 //   - exactly ONE audit `ttl-decision` event per reached decision point; audit.path:"" is
 //     fully inert. The decision never enters the cached prefix.
@@ -425,7 +426,8 @@ describe("5 — predictive choice and 10% hysteresis", () => {
 })
 
 // ---------------------------------------------------------------------------
-// 6. Ski-rental: accrual across expired 5m gaps; switch once at the premium; reset.
+// 6. Ski-rental: accrual across expired 5m gaps; switch once at the premium; reset;
+//    sticky 1h while a post-switch prediction is unreliable (PR-11 review 🟠1 ruling).
 // ---------------------------------------------------------------------------
 describe("6 — bounded ski-rental fallback", () => {
   test("accrues expired 5m gaps and switches to 1h once the premium is reached", () => {
@@ -452,10 +454,48 @@ describe("6 — bounded ski-rental fallback", () => {
     expect(state.cumulative5mRewrites).toBe(0) // a switch to 1h resets the accrual
     expect(state.switches).toBe(1)
 
-    clock.at(900_000) // one more short request leaves the accrual at 0
+    clock.at(900_000) // [400k,400k,100k] is low-variance → reliable → predictive stay
     controller.onRequest("s", "anthropic")
     controller.onUsage("s", usage({ cost: 0.04, input: 400, read: 40, write: 20 }))
+    const post = detailOf(events[events.length - 1]!)
+    expect(post.kind).toBe("stay")
+    expect(post.prediction?.reliable).toBeTrue()
+    expect(post.ttlTo).toBe("1h")
     expect(controller.peek("s")!.ttl).toBe("1h")
+  })
+
+  test("a committed 1h stays 1h on a post-switch usage event with high-variance gaps", () => {
+    const { controller, events, clock } = makeController() // minRequests 3, maxSwitches 2
+    clock.at(0)
+    controller.onRequest("s", "anthropic")
+    controller.onUsage("s", usage({ cost: 0.01, input: 100, read: 10, write: 5 }))
+
+    clock.at(10_000)
+    controller.onRequest("s", "anthropic")
+    controller.onUsage("s", usage({ cost: 0.02, input: 200, read: 20, write: 10 }))
+
+    clock.at(4_010_000) // 4M gap → rewrite #1; [10k,4M] is high-variance → ski-rental switch
+    controller.onRequest("s", "anthropic")
+    controller.onUsage("s", usage({ cost: 0.03, input: 300, read: 30, write: 15 }))
+    const switched = detailOf(events[events.length - 1]!)
+    expect(switched.kind).toBe("switch")
+    expect(switched.ttlTo).toBe("1h")
+    expect(switched.prediction?.reliable).toBeFalse()
+    expect(controller.peek("s")!.switches).toBe(1)
+
+    clock.at(4_020_000) // [10k,4M,10k] stays high-variance → unreliable, committed TTL is 1h
+    controller.onRequest("s", "anthropic")
+    controller.onUsage("s", usage({ cost: 0.04, input: 400, read: 40, write: 20 }))
+    const stayed = detailOf(events[events.length - 1]!)
+    expect(stayed.kind).toBe("stay")
+    expect(stayed.ttlFrom).toBe("1h")
+    expect(stayed.ttlTo).toBe("1h")
+    expect(stayed.prediction?.reliable).toBeFalse()
+
+    const state = controller.peek("s")!
+    expect(state.ttl).toBe("1h")
+    expect(state.switches).toBe(1) // no additional optimization switch consumed
+    expect(state.cumulative5mRewrites).toBe(0)
   })
 
   test("high variance is detected by the documented population-stdev predicate", () => {
@@ -504,40 +544,58 @@ describe("7 — long-gap fallback is uncapped", () => {
 
 // ---------------------------------------------------------------------------
 // 8. maxSwitches cap blocks optimization switches only; logged as cap.
+//    A reliable prediction is the only path that may downgrade 1h→5m.
 // ---------------------------------------------------------------------------
 describe("8 — maxSwitches cap", () => {
-  test("an optimization downgrade at the cap logs cap and keeps 1h", () => {
-    const { controller, events, clock } = makeController({ minRequests: 3, maxSwitches: 1 })
+  const driveOneHourThenPredictiveDowngrade = (maxSwitches: number) => {
+    const harness = makeController({ minRequests: 3, maxSwitches })
+    const { controller, events, clock } = harness
+
     clock.at(0)
     controller.onRequest("s", "anthropic")
     controller.onUsage("s", usage({ cost: 0.01, input: 100, read: 10, write: 5 }))
 
-    clock.at(400_000)
+    clock.at(4_000_000) // 4M gap at 5m → rewrite #1
     controller.onRequest("s", "anthropic")
     controller.onUsage("s", usage({ cost: 0.02, input: 200, read: 20, write: 10 }))
 
-    clock.at(800_000)
+    clock.at(8_000_000) // 4M gap → rewrite #2; unreliable ski-rental switches to 1h
     controller.onRequest("s", "anthropic")
     controller.onUsage("s", usage({ cost: 0.03, input: 300, read: 30, write: 15 }))
     expect(controller.peek("s")!.ttl).toBe("1h")
     expect(controller.peek("s")!.switches).toBe(1)
 
-    // A huge gap in the HISTORY (but not the last gap) makes the prediction
-    // unreliable and the ski-rental candidate 5m — a second optimization switch,
-    // which the cap must refuse. No usage event follows the huge-gap request.
-    clock.at(800_000 + 4_000_000)
-    controller.onRequest("s", "anthropic")
-    clock.at(800_000 + 4_100_000)
+    // A 3.5M gap is BELOW the 1h long-gap fallback, and [4M,4M,3.5M] is low-variance,
+    // so the prediction is reliable; predicted > 3.6M prices 1h at its write premium and
+    // the predictive branch proposes 5m — an optimization downgrade subject to the cap.
+    clock.at(11_500_000)
     controller.onRequest("s", "anthropic")
     controller.onUsage("s", usage({ cost: 0.04, input: 400, read: 40, write: 20 }))
+    return { controller, decision: detailOf(events[events.length - 1]!) }
+  }
 
-    const decision = detailOf(events[events.length - 1]!)
+  test("a reliable predictive downgrade at the cap logs cap and keeps 1h", () => {
+    const { controller, decision } = driveOneHourThenPredictiveDowngrade(1)
     expect(decision.kind).toBe("cap")
     expect(decision.ttlFrom).toBe("1h")
     expect(decision.ttlTo).toBe("5m")
+    expect(decision.prediction?.reliable).toBeTrue()
+
     const state = controller.peek("s")!
     expect(state.ttl).toBe("1h")
     expect(state.switches).toBe(1)
+  })
+
+  test("the same reliable downgrade commits when an optimization switch remains", () => {
+    const { controller, decision } = driveOneHourThenPredictiveDowngrade(2)
+    expect(decision.kind).toBe("switch")
+    expect(decision.ttlFrom).toBe("1h")
+    expect(decision.ttlTo).toBe("5m")
+    expect(decision.prediction?.reliable).toBeTrue()
+
+    const state = controller.peek("s")!
+    expect(state.ttl).toBe("5m")
+    expect(state.switches).toBe(2)
   })
 })
 

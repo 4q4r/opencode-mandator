@@ -631,7 +631,9 @@ Assembly rules:
   controller's committed per-session value and is always exactly `"5m"` or `"1h"`. The
   request path records `now - lastTs`; the `session.usage.updated` path diffs the host's
   cumulative usage totals, then applies provider-managed → warm-up → long-gap fallback →
-  predictive (EWMA/p50/p90, horizon 5, 10% hysteresis) → bounded ski-rental → cap. Each
+  predictive (EWMA/p50/p90, horizon 5, 10% hysteresis) → bounded ski-rental → cap. A
+  committed `1h` is sticky while the prediction is unreliable; only a reliable prediction
+  may downgrade it to `5m` (the long-gap fallback remains the non-predictive exit). Each
   reached decision point emits exactly one non-deny `ttl-decision` audit event (§7); the
   controller never mutates `event.system`, the monolith strings, or their order. A pinned
   `5m`/`1h` or `append` mode bypasses the controller entirely. `prefix_invalidation`
