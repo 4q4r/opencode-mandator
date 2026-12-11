@@ -170,7 +170,7 @@ opencode-mandator/
 ├── docs/
 │   ├── RULES.md                  # normative enforcement spec: gated set, prerequisites, deny messages
 │   ├── BRIEFS.md                 # normative dispatch-brief specification (per-block content bar)
-│   ├── BACKLOG.md                # enforcement deferrals (6.2, 6.5, ext-7 follow-ups) with owner-decided status
+│   ├── BACKLOG.md                # enforcement status ledger (shipped 6.2/6.5, open ext-7 inventory, P2 notes)
 │   └── CONFIG-EXAMPLES.md        # worked opencode.json options examples
 ├── install.sh                    # atomic install (symlink-first, --copy, verify, uninstall)
 ├── package.json                  # private; scripts: test = bun test; devDep @opencode/plugin
