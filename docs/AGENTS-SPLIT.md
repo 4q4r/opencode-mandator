@@ -158,24 +158,32 @@ Preconditions (post-merge; owner-owned):
 1. Confirm the PR is merged and the live config has
    `profiles.orchestrator.card:true`, `skills:false`, `memory:true`, and
    `monolith.position:"prepend"`.
-2. Take a backup of `~/.config/opencode/AGENTS.md` (config history or a dated copy
+2. **Confirm the orchestrator card is actually injected before removing anything.** The
+   live defaults are `card:false`; any invalid `profiles.*` option degrades the whole
+   profile to the common card only; and with `skills:true` a missing skill file also
+   degrades it. Start one fresh orchestrator session with the live config and confirm
+   the card text is present and no `monolith:` degradation problem is logged. If the
+   confirmation fails, stop and fix the config or the missing skill files first — do
+   not remove the moved rules from the shared file. Do not rely on the fixture-based
+   `scripts/probe-profile.sh` run for this check.
+3. Take a backup of `~/.config/opencode/AGENTS.md` (config history or a dated copy
    outside this repository). The repository has no rollback archive.
-3. Apply the Shared shape above: remove the orchestrator-only sections and sentences,
+4. Apply the Shared shape above: remove the orchestrator-only sections and sentences,
    keeping every shared section verbatim.
-4. Replace the old language sentence with R7 exactly:
+5. Replace the old language sentence with R7 exactly:
    `think and work in English; owner-facing chat in Russian; code/reports/docs in English`.
-5. Add one cross-reference line: orchestrator-only rules live in the orchestrator
+6. Add one cross-reference line: orchestrator-only rules live in the orchestrator
    profile card and are injected when `profiles.orchestrator.card=true`.
-6. Verify the shared file no longer contains controller/dispatch/one-fresh-session text:
+7. Verify the shared file no longer contains controller/dispatch/one-fresh-session text:
    `grep -nEi 'one fresh session|never implement|accepted-fix|context confinement|plan mode|mandatory global consultation' ~/.config/opencode/AGENTS.md`
    must return no moved-rule hits (generic safety words such as "subagents" in SCOPE are
    allowed).
-7. Verify every Appendix K row still has one destination and no sentence appears in
+8. Verify every Appendix K row still has one destination and no sentence appears in
    both files; rerun `bun test tests/agents-split.test.ts` in the repository.
-8. Record visibility with `bash scripts/probe-profile.sh` (the probe writes the
+9. Record visibility with `bash scripts/probe-profile.sh` (the probe writes the
    AGENTS.md marker visibility result; it does not edit the live file).
-9. Run `bash scripts/check-docs-truth.sh` in the repository and confirm PASS.
-10. Rollback: restore the backup from step 2; the plugin and the repository are
+10. Run `bash scripts/check-docs-truth.sh` in the repository and confirm PASS.
+11. Rollback: restore the backup from step 3; the plugin and the repository are
     unaffected.
 
 ## Verification

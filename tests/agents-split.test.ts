@@ -138,6 +138,22 @@ const SHARED_ONLY = [
 
 type Row = { source: string; destination: string; note: string }
 
+// Sentence-ish units for the no-duplication guard: split on line breaks, periods,
+// and semicolons, strip list numbering and card tags, and ignore fragments shorter
+// than four words (they are too generic to identify a duplicated rule).
+function sentences(text: string): string[] {
+  return text
+    .split(/\n|(?<=[.;])\s+/)
+    .map((sentence) =>
+      sentence
+        .toLowerCase()
+        .replace(/^\d+\.\s*(?:\[[^\]]+\]\s*)?/, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter((sentence) => sentence.split(" ").length >= 4)
+}
+
 function mappingRows(): Row[] {
   const heading = "## Appendix K mapping"
   const start = SPLIT.indexOf(heading)
@@ -227,6 +243,12 @@ describe("orchestrator card coverage", () => {
     }
   })
 
+  test("no normalized sentence appears in both cards", () => {
+    const shared = new Set(sentences(CARD))
+    const duplicated = sentences(ORCH).filter((sentence) => shared.has(sentence))
+    expect(duplicated, `duplicated shared sentence(s): ${duplicated.join(" | ")}`).toEqual([])
+  })
+
   test("the shared card carries R7; the orchestrator card does not duplicate it", () => {
     expect(CARD).toContain(R7)
     expect(ORCH).not.toContain(R7)
@@ -257,5 +279,15 @@ describe("owner apply checklist", () => {
     expect(SPLIT).toContain("post-merge")
     // The checklist must not be presented as already applied.
     expect(SPLIT).toContain("owner-owned")
+  })
+
+  test("confirms card injection before the shared file removes the moved rules", () => {
+    const confirm = SPLIT.indexOf("Confirm the orchestrator card is actually injected")
+    const apply = SPLIT.indexOf("Apply the Shared shape above")
+    expect(confirm).toBeGreaterThan(-1)
+    expect(apply).toBeGreaterThan(-1)
+    expect(confirm).toBeLessThan(apply)
+    expect(SPLIT).toContain("monolith:")
+    expect(SPLIT).toContain("degradation problem")
   })
 })
